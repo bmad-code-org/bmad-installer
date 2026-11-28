@@ -1,5 +1,5 @@
 {
-  "skillsVersion": "1.7.0",
+  "skillsVersion": "1.9.1",
   "agents": [
     {
       "id": "aider-desk",
@@ -226,7 +226,7 @@
     {
       "id": "fx",
       "name": "fx",
-      "skillsDir": ".fx/skills",
+      "skillsDir": ".agents/skills",
       "detect": [
         "~/.fx"
       ]
@@ -430,7 +430,7 @@
     {
       "id": "pi",
       "name": "Pi",
-      "skillsDir": ".pi/skills",
+      "skillsDir": ".agents/skills",
       "detect": [
         "~/.pi/agent"
       ]

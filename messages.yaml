@@ -67,7 +67,8 @@ directoryConfirm: "Install into {directory}?"
 
 legacyManifest: |-
   Found an older BMad install at _bmad/_config/manifest.yaml.
-  This installer leaves it alone.
+  This installer leaves it alone. Back up _bmad/ and _bmad-output/
+  first; bmad setup handles v6 cleanup and migrations.
 
 existingInstallPrompt: "BMad is already installed here. What do you want to do?"
 
@@ -89,7 +90,7 @@ modulesRequired: "Also installing {modules}: a module you picked needs it."
 
 modulesKept: |-
   Still installed: {modules}. This installer never removes anything.
-  To remove a module, run npx skills remove with its skills.
+  Ask the BMad Agent to remove a module, or run npx skills remove.
 
 agentsPrompt: "Which coding agents should get the skills?"
 
@@ -165,14 +166,14 @@ summaryModuleGroup: "{names} ({version})"
 summaryAgents: "Agents    {agents}"
 
 summaryNextSetup: |-
-  Next: open your coding agent in this project and ask it to run
-  bmad setup, which finishes the install. Then, if you are unsure
-  what BMad and your installed modules can do, ask the bmad skill
-  what to do next.
+  Next: open your coding agent in this project and ask the BMad Agent
+  to run bmad setup, which finishes the install. Then, if you are
+  unsure what BMad and your installed modules can do, ask the BMad
+  Agent for a tour or what to do next.
 
 summaryNextCurrent: |-
   Next: if you are unsure what BMad and your installed modules can do,
-  ask the bmad skill in your coding agent what to do next.
+  ask the BMad Agent in your coding agent for a tour or what to do next.
 
 summaryNextOther: "Next: {next}"
 
@@ -197,12 +198,12 @@ cancelled: "Cancelled. Anything already installed is still there."
 
 droppedFlags:
   custom-source: "--custom-source is gone. Install those with npx skills add <source>."
-  set: "--set is gone. The bmad setup skill asks these questions."
-  list-options: "--list-options is gone. The bmad setup skill asks these questions."
-  user-name: "--user-name is gone. The bmad setup skill asks these questions."
-  communication-language: "--communication-language is gone. The bmad setup skill asks these questions."
-  document-output-language: "--document-output-language is gone. The bmad setup skill asks these questions."
-  output-folder: "--output-folder is gone. The bmad setup skill asks these questions."
+  set: "--set is gone. The BMad Agent asks these questions during bmad setup."
+  list-options: "--list-options is gone. The BMad Agent asks these questions during bmad setup."
+  user-name: "--user-name is gone. The BMad Agent asks these questions during bmad setup."
+  communication-language: "--communication-language is gone. The BMad Agent asks these questions during bmad setup."
+  document-output-language: "--document-output-language is gone. The BMad Agent asks these questions during bmad setup."
+  output-folder: "--output-folder is gone. The BMad Agent asks these questions during bmad setup."
   channel: "--channel is gone. Modules install from each repo's main branch."
   all-stable: "--all-stable is gone. Modules install from each repo's main branch."
   all-next: "--all-next is gone. Modules install from each repo's main branch."
@@ -213,4 +214,4 @@ droppedFlags:
 
 droppedUninstall: |-
   This installer does not remove anything.
-  Remove skills with npx skills remove.
+  Ask the BMad Agent to remove a module, or run npx skills remove.
