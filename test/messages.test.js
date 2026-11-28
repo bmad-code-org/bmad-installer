@@ -44,6 +44,7 @@ const keysWithValues = {
   nothingInstalled: {},
   updatingSpinner: { what: 'BMad Method' },
   modulesRequired: { modules: 'BMad Method' },
+  modulesKept: { modules: 'BMad Method' },
   updateNotListed: { modules: 'acme' },
   updateUnreadInstall: {},
   migrationsAvailable: {},
@@ -150,7 +151,7 @@ test('the ending names setup, the update command and every link once', () => {
 test('the prose blocks fit the clack note box without rewrapping', () => {
   const blocks = [
     'intro', 'updateAvailable', 'nodeTooOld', 'nodeBelowSkillsFloor', 'uvMissing', 'wslWindowsNode',
-    'needsTerminal', 'insideAgent', 'legacyManifest', 'firstInstallNotInProject', 'unknownTools', 'repeatInstall',
+    'needsTerminal', 'insideAgent', 'legacyManifest', 'modulesKept', 'firstInstallNotInProject', 'unknownTools', 'repeatInstall',
     'nothingInstalled', 'nothingToUpdate', 'cancelled', 'summaryNextSetup', 'summaryNextCurrent', 'thanks', 'droppedUninstall',
   ]
   for (const key of blocks) {

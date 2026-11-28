@@ -104,7 +104,7 @@ If you install with the skills CLI directly, ours or your own, install a module 
 
 ## Telemetry
 
-The installer sends nothing. The skills CLI it runs sends two GET requests to `www.skills.sh`: an audit call to `https://www.skills.sh/tele/audit` before an install, carrying the `owner/repo` and the skill names, and an install event to `https://www.skills.sh/tele/t` after it, carrying the source, the skill names, the agent ids and the CLI version. For a GitHub repository, both requests go out only when GitHub positively confirms it is public (private GitHub repos send neither; non-GitHub remote sources without a GitHub privacy check may still send the install event). A local path sends neither. No file contents leave the machine. The install event carries the metadata this installer attaches: `{"installer":"bmad-method","version":"<installer version>"}`.
+The installer sends nothing. The skills CLI it runs sends two GET requests to `www.skills.sh`: an audit call to `https://www.skills.sh/tele/audit` before an install, carrying the `owner/repo` and the skill names, and an install event to `https://www.skills.sh/tele/t` after it, carrying the source, the skill names, their repository-relative `SKILL.md` paths (`skillFiles`), the agent ids and the CLI version. For a GitHub repository, both requests go out only when GitHub positively confirms it is public (private GitHub repos send neither; non-GitHub remote sources without a GitHub privacy check may still send the install event). A local path sends neither. No file contents leave the machine. The install event carries the metadata this installer attaches: `{"installer":"bmad-method","version":"<installer version>"}`.
 
 `--no-telemetry` sets `DO_NOT_TRACK=1` in every skills CLI process the installer starts. That also removes those installs from the install counts on skills.sh.
 
@@ -112,7 +112,7 @@ The installer sends nothing. The skills CLI it runs sends two GET requests to `w
 
 ## Reproducible installs
 
-The skills CLI writes `skills-lock.json` in the project, recording each skill's commit and content hash. Commit it. `npx skills install` (or `npx skills experimental_install`, with `--frozen-lockfile` in CI) restores the exact skills recorded there.
+The skills CLI writes `skills-lock.json` in the project, recording each skill's content hash and (for Git sources) its commit. Commit it. `npx skills install` (or `npx skills experimental_install`) restores the skills recorded there: Git skills restore from the recorded commit, while entries without a commit (local paths, and older locks until `npx skills update` adds one) restore from the current source. Use `--frozen-lockfile` (enabled automatically in CI) when exact content matters: a frozen restore fails on a hash mismatch rather than installing changed content.
 
 ## Testing
 

@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 /** @typedef {import('./run.js').RunResult} RunResult */
 /** @typedef {import('./run.js').Runner} Runner */
 /** @typedef {{ name?: string, status: 'installed' | 'failed' | 'skipped', error?: string, reason?: string, path?: string, agents?: string[], mode?: string }} AddResult */
-/** @typedef {{ name: string, path: string, scope: 'project' | 'global', agents: string[], source: string | null }} ListedSkill */
+/** @typedef {{ name: string, path: string, scope: 'project' | 'global', agents: string[], source: string | null, status?: 'tracked' | 'modified' | 'untracked' | 'missing' }} ListedSkill */
 /** @typedef {{ source: string, skills: string[], agents: string[] }} AddRequest */
 
 export class SkillsCliError extends Error {
@@ -54,11 +54,22 @@ export function parseAddResults(stdout) {
 }
 
 /**
+ * Drops entries from `skills-lock.json` that are not installed on disk (`path: null`, `status: 'missing'`).
+ * @param {unknown} entry
+ * @returns {entry is ListedSkill}
+ */
+export function isInstalledListedSkill(entry) {
+  if (!entry || typeof entry !== 'object') return false
+  const skill = /** @type {Record<string, unknown>} */ (entry)
+  return typeof skill.path === 'string' && skill.path !== '' && skill.status !== 'missing'
+}
+
+/**
  * @param {string} stdout
  * @returns {ListedSkill[]}
  */
 export function parseListResults(stdout) {
-  return parseJsonArray(stdout)
+  return parseJsonArray(stdout).filter(isInstalledListedSkill)
 }
 
 /**

@@ -92,3 +92,18 @@ test('installedModuleCodes matches installed skills against each module record',
   assert.deepEqual(installedModuleCodes(stateOf(['bmad-solo']), solo), ['solo'])
 })
 
+test('inspectInstall and installedModuleCodes ignore missing lockfile entries', async () => {
+  const dir = await tempDir()
+  const missing = /** @type {ListedSkill[]} */ ([
+    { name: 'bmad', path: /** @type {any} */ (null), scope: 'project', agents: [], source: 'bmad-code-org/BMAD-METHOD', status: 'missing' },
+    { name: 'bmod-method', path: /** @type {any} */ (null), scope: 'project', agents: [], source: 'bmad-code-org/BMAD-METHOD', status: 'missing' },
+  ])
+  const state = await inspectInstall(dir, fakeSkillsCli(missing))
+
+  assert.equal(state.bmadSkillDir, null)
+  assert.deepEqual(state.skills, [])
+  assert.deepEqual(installedModuleCodes({ skills: missing, bmadSkillDir: null, legacyManifest: false }, await loadModules()), [])
+
+  await rm(dir, { recursive: true, force: true })
+})
+

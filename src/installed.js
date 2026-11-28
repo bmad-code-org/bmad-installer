@@ -1,5 +1,6 @@
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isInstalledListedSkill } from './skills-cli.js'
 
 /** @typedef {import('./skills-cli.js').ListedSkill} ListedSkill */
 /** @typedef {import('./modules.js').ModuleDefinition} ModuleDefinition */
@@ -15,7 +16,7 @@ const LEGACY_MANIFEST = ['_bmad', '_config', 'manifest.yaml']
  * @returns {Promise<InstalledState>}
  */
 export async function inspectInstall(dir, skillsCli) {
-  const skills = await skillsCli.list({ cwd: dir })
+  const skills = (await skillsCli.list({ cwd: dir })).filter(isInstalledListedSkill)
   const bmad = skills.find((skill) => skill.name === BMAD_SKILL)
   return {
     skills,
@@ -32,7 +33,7 @@ export async function inspectInstall(dir, skillsCli) {
  * @returns {string[]}
  */
 export function installedModuleCodes(state, modules) {
-  const installed = new Set(state.skills.map((skill) => skill.name))
+  const installed = new Set(state.skills.filter(isInstalledListedSkill).map((skill) => skill.name))
   return modules.filter((module) => installed.has(module.record)).map((module) => module.code)
 }
 

@@ -119,6 +119,15 @@ test('parseListResults reads listed skills and an empty list', () => {
   assert.deepEqual(parseListResults('[]'), [])
 })
 
+test('parseListResults drops missing lockfile entries emitted by skills list --json', () => {
+  const stdout = JSON.stringify([
+    { name: 'bmad', path: '/p/.claude/skills/bmad', scope: 'project', agents: ['Claude Code'], source: 'owner/repo', status: 'tracked' },
+    { name: 'bmod-method', path: null, scope: 'project', agents: [], source: 'owner/repo', status: 'missing' },
+    { name: 'bmod-toolsmith', path: '/p/.claude/skills/bmod-toolsmith', scope: 'project', agents: [], source: 'owner/repo', status: 'missing' },
+  ])
+  assert.deepEqual(parseListResults(stdout).map((skill) => skill.name), ['bmad'])
+})
+
 test('add returns the parsed results', async () => {
   const stdout = JSON.stringify([{ name: 'bmad', status: 'installed' }])
   const { cli, calls } = fakeCli([{ stdout }])

@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { install } from '../../src/commands/install.js'
+import { createSkillsCli } from '../../src/skills-cli.js'
 import {
   RECORDS,
   detectWith,
@@ -305,4 +306,36 @@ test('a module complete for one agent is still added for a newly picked agent', 
     makeDeps({ prompts, skillsCli: again.cli, bmadScripts: fakeBmadScripts({ statuses: [installed, installed] }).scripts, cwd: dir, detect: heldBy(dir, '.claude/skills') }),
   )
   assert.deepEqual(only(again.requests), [], 'the same agent again adds nothing')
+})
+
+test('a project with only missing locked skills installs as a fresh project', async (t) => {
+  const dir = await tempDir(t)
+  const { prompts, asked, said } = fakePrompts({ modules: ['method'] })
+  const missingLock = JSON.stringify([
+    { name: 'bmad', path: null, scope: 'project', agents: [], source: 'bmad-code-org/BMAD-METHOD', status: 'missing' },
+    { name: 'bmod-core-tools', path: null, scope: 'project', agents: [], source: 'bmad-code-org/BMAD-METHOD', status: 'missing' },
+    { name: 'bmod-toolsmith', path: null, scope: 'project', agents: [], source: 'bmad-code-org/BMAD-METHOD', status: 'missing' },
+  ])
+  const afterInstall = JSON.stringify(RECORDS.map((name) => listed(name)))
+  let listCount = 0
+  /** @type {import('../../src/run.js').Runner} */
+  const runner = async (request) => {
+    if (request.argv[0] === 'uv') return { code: 0, stdout: 'uv 0.5.31\n', stderr: '', timedOut: false }
+    if (request.argv.includes('list')) {
+      listCount += 1
+      return { code: 0, stdout: listCount === 1 ? missingLock : afterInstall, stderr: '', timedOut: false }
+    }
+    return { code: 0, stdout: JSON.stringify([{ name: 'bmad', status: 'installed' }]), stderr: '', timedOut: false }
+  }
+  const cli = createSkillsCli({ runner, env: { PATH: '/usr/bin' }, telemetry: false, copy: false, metadata: { installer: 'bmad-method', version: '7.0.0-next.0' } })
+  const { scripts } = fakeBmadScripts({ statuses: [statusOf()] })
+
+  const code = await install(
+    options({ directory: dir, tools: 'claude-code' }),
+    makeDeps({ prompts, skillsCli: cli, bmadScripts: scripts, cwd: dir, runner }),
+  )
+
+  assert.equal(code, 0)
+  assert.equal(asked.includes('existing'), false)
+  assert.equal(said.warns.some((warning) => warning.includes('Still installed')), false)
 })

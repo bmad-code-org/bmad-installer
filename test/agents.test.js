@@ -1,9 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AgentsError, agentsHolding, collapseUniversal, detectAgents, loadAgents, parseToolsFlag, sharedFolderHolds } from '../src/agents.js'
-import { AGENTS_FILE, generateAgents } from '../tools/generate-agents.js'
+import { AGENTS_FILE, agentsFromBundle, generateAgents, readAgentsBundle } from '../tools/generate-agents.js'
 
 const agents = await loadAgents()
 const HOME = '/home/user'
@@ -54,4 +55,50 @@ test('parseToolsFlag takes ids and display names, drops repeats and names the un
   assert.deepEqual(parseToolsFlag('augment,claude-code', agents), ['augment', 'claude-code'])
   assert.throws(() => parseToolsFlag('claude-code,nope,also-nope', agents), (error) => error instanceof AgentsError && error.message === 'nope, also-nope')
   assert.throws(() => parseToolsFlag(' , ', agents), AgentsError)
+})
+
+const SYNTHETIC_TABLE = `
+function helper() {
+  const home = homedir();
+  return home;
+}
+const home = homedir();
+const reasonixHome = platform() === 'win32' ? '/win' : join(home, '.reasonix');
+const agents = {
+  alpha: {
+    displayName: 'Alpha',
+    skillsDir: '.alpha/skills',
+    detectInstalled: async () => existsSync(reasonixHome),
+  },
+  eve: {
+    displayName: 'Eve',
+    skillsDir: '.eve/skills',
+    detectInstalled: async () => existsSync(join(home, '.eve')),
+  },
+};
+`
+
+test('agentsFromBundle extracts the table past earlier home helpers, provides platform(), and skips eve', async () => {
+  const extracted = await agentsFromBundle(SYNTHETIC_TABLE)
+  assert.deepEqual(extracted, [{ id: 'alpha', name: 'Alpha', skillsDir: '.alpha/skills', detect: ['~/.reasonix'] }])
+  await assert.rejects(() => agentsFromBundle('const agents = { missingHome: true };\n'), /agent table not found/)
+})
+
+test('readAgentsBundle checks dist/cli.mjs then sorted dist/_chunks/*.mjs and skips incomplete chunks', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'bmad-bundle-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  await mkdir(join(dir, 'dist', '_chunks'), { recursive: true })
+  await writeFile(join(dir, 'dist', 'cli.mjs'), 'import "./_chunks/b.mjs";\n')
+  await writeFile(join(dir, 'dist', '_chunks', 'a-partial.mjs'), 'const agents = { incomplete: true };\n')
+  await writeFile(join(dir, 'dist', '_chunks', 'b-real.mjs'), SYNTHETIC_TABLE)
+
+  const found = await readAgentsBundle(dir)
+  assert.ok(found.includes('Alpha'))
+
+  await writeFile(join(dir, 'dist', 'cli.mjs'), SYNTHETIC_TABLE.replace('Alpha', 'CliDirect'))
+  assert.ok((await readAgentsBundle(dir)).includes('CliDirect'))
+
+  await rm(dir, { recursive: true, force: true })
+  await mkdir(join(dir, 'dist'), { recursive: true })
+  await assert.rejects(() => readAgentsBundle(dir), /agent table not found/)
 })
