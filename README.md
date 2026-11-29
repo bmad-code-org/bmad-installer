@@ -71,41 +71,40 @@ A code can carry a branch or tag: `-m core-tools#dev,method#dev` installs both f
 
 ### Your own modules
 
-`--modules` also takes the folder of a module that is not on the list: anything with a `/` is a source the skills CLI can install from, such as `acme/our-modules/skills/widgets`, `acme/our-modules/skills/widgets#dev`, a git URL or a local path (`./widgets`, made absolute against the folder you run from). It installs whole, like the listed modules, to the agents you pick: `npx bmad-method install -m method,acme/our-modules/skills/widgets`. The folder must hold the module's record and its skills; the `bmad` skill reads the record on its next `bmad setup`. `update` re-adds it from the source and ref the project's `skills-lock.json` recorded for its record, so a module installed with `npx skills add` updates the same way.
+`--modules` also takes the folder of a module that is not on the list: anything with a `/` is a source the skills CLI can install from, such as `acme/our-modules/skills/widgets`, `acme/our-modules/skills/widgets#dev`, a git URL or a local path (`./widgets`, made absolute against the folder you run from). It installs whole, like the listed modules, to the agents you pick: `npx bmad-method install -m method,acme/our-modules/skills/widgets`. The folder must hold the module's record and its skills; the BMad Agent reads the record on its next `bmad setup`. `update` re-adds it from the source and ref the project's `skills-lock.json` recorded for its record, so a module installed with `npx skills add` updates the same way.
 
 A 6.12 flag this installer dropped prints one line about it, then exits without installing.
 
 ## What the summary tells you
 
-The summary names the project, the modules with their version and the coding agents, and asks you to open your coding agent there and tell it to run `bmad setup`. Setup asks the configuration questions, finishes the install, and shows each module's message about where to start. Configuration and customization belong to the `bmad` skill from then on; this installer never asks those questions. Anything that failed is listed above the summary. Below it are the update command, the command that repeats the install without prompts, and links to the blog, GitHub, Discord, YouTube and bmadcode.com.
+The summary names the project, the modules with their version and the coding agents, and asks you to open your coding agent there and tell it to run `bmad setup`. Setup asks the configuration questions, finishes the install, and shows each module's message about where to start. Configuration and customization belong to the BMad Agent from then on; this installer never asks those questions. Anything that failed is listed above the summary. Below it are the update command, the command that repeats the install without prompts, and links to the blog, GitHub, Discord, YouTube and bmadcode.com.
 
 ## Updating
 
-Three routes: ask the `bmad` skill, run `npx bmad-method update`, or run `npx skills update`.
+Three routes: ask the BMad Agent, run `npx bmad-method update`, or run `npx skills update`.
 
 `npx bmad-method update` re-adds each installed module whole, one `npx skills add <owner/repo/folder> -s '*'` per module, to the agents whose folder in the project already holds BMad. A module installed from a branch or tag stays on it. It then prints the summary and any migrations for the version jump. A module that is not on the list, installed with `--modules <folder>` or `npx skills add`, is re-added from the source and ref the project's `skills-lock.json` recorded for its record. One it cannot place, such as a well-known skill, is named; `npx skills update` covers it, one skill and one clone at a time. A module re-added this way gets back any skill removed from it by hand.
 
-After adding or updating any skill by any route, ask the `bmad` skill to update. Only it reconciles what is installed.
+After adding or updating any skill by any route, ask the BMad Agent to update. Only it reconciles what is installed.
 
 ## Removing
 
-`npx skills remove` removes skills. This installer has no uninstall command and never removes anything.
+Ask the BMad Agent to remove a module (it previews every affected skill folder, lock entry, and `_bmad/<code>/`, and preserves `_bmad/custom/`), or run `npx skills remove` for individual skills. This installer has no uninstall command and never removes anything.
 
 ## Installing with the skills CLI directly
 
-If you install with the skills CLI directly, ours or your own, install a module from its folder: `npx skills add bmad-code-org/BMAD-METHOD/skills/method --skill '*'` installs BMad Method, record included. Core tools (`skills/core-tools`) hold the `bmad` skill, so install them first. A module is its record skill plus the skills that record lists. The record is a `bmod-<code>` skill, or, for a module of one skill, that skill itself. A record without its skills, or skills without their record, is a partial install: the `bmad` skill cannot see or run it. `npx bmad-method status` lists missing records and unmet requirements.
+If you install with the skills CLI directly, ours or your own, install a module from its folder: `npx skills add bmad-code-org/BMAD-METHOD/skills/method --skill '*'` installs BMad Method, record included. Core tools (`skills/core-tools`) hold the `bmad` skill, so install them first. A module is its record skill plus the skills that record lists. The record is a `bmod-<code>` skill, or, for a module of one skill, that skill itself. A record without its skills, or skills without their record, is a partial install: the BMad Agent cannot see or run it. `npx bmad-method status` lists missing records and unmet requirements.
 
 ## Troubleshooting
 
-- `status` and `update` take 5 to 10 seconds. The `bmad` skill's setup script reads each module's record from GitHub on every call.
-- `npx skills update` currently skips the `bmad` skill because BMAD-METHOD ships a second `bmad` SKILL.md in a test fixture.
+- `status` and `update` take a few seconds. The `bmad` skill's setup script reads each module's record from GitHub in parallel on every call.
 - `npx skills update` re-adds skills without the agent list, so it can add agents whose folders happen to be in the project. `npx bmad-method update` passes the agents already holding BMad.
 - Symlink errors on Windows: add `--copy`.
 - `--debug` prints every child command with its output.
 
 ## Telemetry
 
-The installer sends nothing. The skills CLI it runs sends two GET requests to `add-skill.vercel.sh`: an audit call to `https://add-skill.vercel.sh/audit` before an install, carrying the `owner/repo` and the skill names, and an install event to `https://add-skill.vercel.sh/t` after it, carrying the source, the skill names, the agent ids and the CLI version. The install event goes out only for a public GitHub repo. The audit call is not gated on repo visibility: it goes out for a private GitHub repo too. A local path sends neither. No file contents leave the machine. The install event carries the metadata this installer attaches: `{"installer":"bmad-method","version":"<installer version>"}`.
+The installer sends nothing. The skills CLI it runs sends two GET requests to `www.skills.sh`: an audit call to `https://www.skills.sh/tele/audit` before an install, carrying the `owner/repo` and the skill names, and an install event to `https://www.skills.sh/tele/t` after it, carrying the source, the skill names, their repository-relative `SKILL.md` paths (`skillFiles`), the agent ids and the CLI version. For a GitHub repository, both requests go out only when GitHub positively confirms it is public (private GitHub repos send neither; non-GitHub remote sources without a GitHub privacy check may still send the install event). A local path sends neither. No file contents leave the machine. The install event carries the metadata this installer attaches: `{"installer":"bmad-method","version":"<installer version>"}`.
 
 `--no-telemetry` sets `DO_NOT_TRACK=1` in every skills CLI process the installer starts. That also removes those installs from the install counts on skills.sh.
 
@@ -113,7 +112,7 @@ The installer sends nothing. The skills CLI it runs sends two GET requests to `a
 
 ## Reproducible installs
 
-The skills CLI writes `skills-lock.json` in the project. Commit it. `npx skills experimental_install` restores the skills recorded there.
+The skills CLI writes `skills-lock.json` in the project, recording each skill's content hash and (for Git sources) its commit. Commit it. `npx skills install` (or `npx skills experimental_install`) restores the skills recorded there: Git skills restore from the recorded commit, while entries without a commit (local paths, and older locks until `npx skills update` adds one) restore from the current source. Use `--frozen-lockfile` (enabled automatically in CI) when exact content matters: a frozen restore fails on a hash mismatch rather than installing changed content.
 
 ## Testing
 

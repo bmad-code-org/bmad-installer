@@ -53,7 +53,7 @@ test('every flag is read, long and short', () => {
   const long = run([
     'install',
     '--directory', '/tmp/p',
-    '--modules', 'method,cis',
+    '--modules', 'method,creative',
     '--tools', 'claude-code,codex',
     '--yes',
     '--no-telemetry',
@@ -63,7 +63,7 @@ test('every flag is read, long and short', () => {
   assert.deepEqual(long, {
     command: 'install',
     directory: '/tmp/p',
-    modules: 'method,cis',
+    modules: 'method,creative',
     tools: 'claude-code,codex',
     yes: true,
     telemetry: false,
@@ -147,6 +147,7 @@ test('helpText lists every command and flag on one line each', () => {
     '--action', '--no-telemetry', '--copy', '--debug', '--help', '--version']) {
     assert.ok(text.includes(name), `missing ${name}`)
   }
+  assert.ok(text.includes('method,creative'))
   assert.ok(/--no-telemetry .*skills\.sh install counts/.test(text))
   assert.ok(/--copy .*symlinks fail on your system/.test(text))
   assert.ok(text.split('\n').every((line) => line.length <= 100))

@@ -1,6 +1,6 @@
 // Writes agents.json from the agent table in the installed skills CLI bundle. Run it after every
 // `skills` version bump: `node tools/generate-agents.js`. test/agents.test.js fails until you do.
-import { readFile, writeFile } from 'node:fs/promises'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -30,6 +30,50 @@ function portable(path) {
 }
 
 /**
+ * Extracts the `const home = homedir(); ... const agents = { ... };` slice from a bundled file,
+ * or returns null when the file does not hold the complete table.
+ * @param {string} bundle
+ * @returns {string | null}
+ */
+function findAgentSlice(bundle) {
+  const tableAt = bundle.indexOf(AGENTS_START)
+  const start = tableAt === -1 ? -1 : bundle.lastIndexOf(TABLE_START, tableAt)
+  const end = tableAt === -1 ? -1 : bundle.indexOf('\n};\n', tableAt)
+  if (start === -1 || tableAt === -1 || end === -1) return null
+  return bundle.slice(start, end + 3)
+}
+
+/**
+ * Locates the bundled module holding the agent table (`dist/cli.mjs` in older skills builds, or a
+ * shared chunk under `dist/_chunks/` in newer split builds).
+ * @param {string} dir
+ * @returns {Promise<string>}
+ */
+export async function readAgentsBundle(dir) {
+  const candidates = [join(dir, 'dist', 'cli.mjs')]
+  const chunksDir = join(dir, 'dist', '_chunks')
+  try {
+    const entries = await readdir(chunksDir, { withFileTypes: true })
+    const chunks = entries
+      .filter((entry) => entry.isFile() && entry.name.endsWith('.mjs'))
+      .map((entry) => entry.name)
+      .sort()
+    for (const name of chunks) candidates.push(join(chunksDir, name))
+  } catch (err) {
+    if (/** @type {NodeJS.ErrnoException} */ (err)?.code !== 'ENOENT') throw err
+  }
+  for (const file of candidates) {
+    try {
+      const text = await readFile(file, 'utf8')
+      if (findAgentSlice(text) !== null) return text
+    } catch (err) {
+      if (/** @type {NodeJS.ErrnoException} */ (err)?.code !== 'ENOENT') throw err
+    }
+  }
+  throw new Error('agent table not found in the skills CLI bundle')
+}
+
+/**
  * Runs the bundle's agent table with a fake file system that answers "no" to every path, so each
  * detection checks every path it knows and the list of asked paths is its detection rule. Environment
  * overrides such as CODEX_HOME are left unset, so the defaults are what gets recorded.
@@ -37,15 +81,14 @@ function portable(path) {
  * @returns {Promise<AgentEntry[]>}
  */
 export async function agentsFromBundle(bundle) {
-  const start = bundle.indexOf(TABLE_START)
-  const tableAt = bundle.indexOf(AGENTS_START, start)
-  const end = bundle.indexOf('\n};\n', tableAt)
-  if (start === -1 || tableAt === -1 || end === -1) throw new Error('agent table not found in the skills CLI bundle')
+  const slice = findAgentSlice(bundle)
+  if (slice === null) throw new Error('agent table not found in the skills CLI bundle')
 
   /** @type {string[]} */
   let asked = []
   const context = vm.createContext({
     homedir: () => HOME,
+    platform: () => 'linux',
     join: posix.join,
     existsSync: (/** @type {string} */ path) => (asked.push(path), false),
     readFileSync: () => {
@@ -54,7 +97,7 @@ export async function agentsFromBundle(bundle) {
     xdgConfig: undefined,
     process: { env: {}, cwd: () => CWD, platform: 'linux' },
   })
-  const table = vm.runInContext(`${bundle.slice(start, end + 3)}\nagents`, context)
+  const table = vm.runInContext(`${slice}\nagents`, context)
 
   /** @type {AgentEntry[]} */
   const entries = []
@@ -71,7 +114,7 @@ export async function agentsFromBundle(bundle) {
 export async function generateAgents() {
   const dir = skillsPackageDir()
   const pkg = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'))
-  const bundle = await readFile(join(dir, 'dist', 'cli.mjs'), 'utf8')
+  const bundle = await readAgentsBundle(dir)
   return { skillsVersion: pkg.version, agents: await agentsFromBundle(bundle) }
 }
 
