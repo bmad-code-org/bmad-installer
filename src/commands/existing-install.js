@@ -28,18 +28,20 @@ export async function statusWithSpinner(deps, bmadSkillDir, projectRoot) {
  * What is already installed in the project, said out loud when there is something.
  * @param {string} directory
  * @param {CommandDeps} deps
+ * @param {{ hasUv?: boolean }} [options]
  * @returns {Promise<Existing>}
  */
-export async function readExisting(directory, deps) {
+export async function readExisting(directory, deps, options = {}) {
+  const { hasUv = true } = options
   const { messages, modules, prompts, skillsCli } = deps
   const state = await inspectInstall(directory, skillsCli)
-  const report = state.bmadSkillDir
+  const report = state.bmadSkillDir && hasUv
     ? await statusWithSpinner(deps, state.bmadSkillDir, directory).catch(() => null)
     : null
   const codes = report ? report.modules.map((entry) => entry.module) : installedModuleCodes(state, modules)
   const versions = versionsByCode(report)
 
-  if (state.legacyManifest) prompts.say(message(messages, 'legacyManifest'))
+  if (state.legacyManifest) prompts.warn(message(messages, 'legacyManifest'))
   if (codes.length > 0) {
     const names = codes.map((code) => installedLabel(messages, findModule(modules, code)?.name ?? code, versions[code]))
     prompts.say([message(messages, 'foundModules'), ...names].join('\n'))

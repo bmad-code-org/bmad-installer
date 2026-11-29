@@ -6,7 +6,7 @@
 
 ## Install commands
 
-Needs Node 22 or newer and [uv](https://docs.astral.sh/uv/getting-started/installation/) on your PATH.
+Needs Node 22 or newer (required by the skills CLI). [uv](https://docs.astral.sh/uv/getting-started/installation/) is recommended for BMad setup and helper scripts; without it, the installer warns and still installs your skills, with a more manual setup experience until uv is added.
 
 ```
 npx bmad-method            install into the current directory
@@ -86,6 +86,18 @@ Three routes: ask the BMad Agent, run `npx bmad-method update`, or run `npx skil
 `npx bmad-method update` re-adds each installed module whole, one `npx skills add <owner/repo/folder> -s '*'` per module, to the agents whose folder in the project already holds BMad. A module installed from a branch or tag stays on it. It then prints the summary and any migrations for the version jump. A module that is not on the list, installed with `--modules <folder>` or `npx skills add`, is re-added from the source and ref the project's `skills-lock.json` recorded for its record. One it cannot place, such as a well-known skill, is named; `npx skills update` covers it, one skill and one clone at a time. A module re-added this way gets back any skill removed from it by hand.
 
 After adding or updating any skill by any route, ask the BMad Agent to update. Only it reconciles what is installed.
+
+## Staying on or upgrading from BMad v6
+
+To stay on or update an existing BMad v6 install (e.g. `6.4` to `6.12`), run the v6 installer:
+
+```
+npx bmad-method@6 install
+```
+
+Or pin an exact version such as `npx bmad-method@6.12.4 install`.
+
+When this v7 installer detects `_bmad/_config/manifest.yaml` in a project without v7 skills yet, it warns you, points you to `npx bmad-method@6 install`, and (in interactive mode) asks you to confirm before installing v7. Back up `_bmad/` and `_bmad-output/` before upgrading; `bmad setup` handles v6 cleanup and migrations once v7 skills are installed. `update` and `status` stop on a v6-only project and remind you which command to run.
 
 ## Removing
 

@@ -25,6 +25,8 @@ const keysWithValues = {
   directoryCreateConfirm: { directory: '/tmp/project' },
   directoryConfirm: { directory: '/tmp/project' },
   legacyManifest: {},
+  legacyUpgradeConfirm: {},
+  legacyNoV7: {},
   existingInstallPrompt: {},
   existingInstallModify: {},
   existingInstallUpdate: {},
@@ -42,6 +44,7 @@ const keysWithValues = {
   statusSpinner: {},
   nothingToUpdate: {},
   nothingInstalled: {},
+  statusNoUv: { modules: 'BMad Core Tools, BMad Method', count: 24 },
   updatingSpinner: { what: 'BMad Method' },
   modulesRequired: { modules: 'BMad Method' },
   modulesKept: { modules: 'BMad Method' },
@@ -151,8 +154,8 @@ test('the ending names setup, the update command and every link once', () => {
 test('the prose blocks fit the clack note box without rewrapping', () => {
   const blocks = [
     'intro', 'updateAvailable', 'nodeTooOld', 'nodeBelowSkillsFloor', 'uvMissing', 'wslWindowsNode',
-    'needsTerminal', 'insideAgent', 'legacyManifest', 'modulesKept', 'firstInstallNotInProject', 'unknownTools', 'repeatInstall',
-    'nothingInstalled', 'nothingToUpdate', 'cancelled', 'summaryNextSetup', 'summaryNextCurrent', 'thanks', 'droppedUninstall',
+    'needsTerminal', 'insideAgent', 'legacyManifest', 'legacyNoV7', 'modulesKept', 'firstInstallNotInProject', 'unknownTools', 'repeatInstall',
+    'nothingInstalled', 'nothingToUpdate', 'statusNoUv', 'cancelled', 'summaryNextSetup', 'summaryNextCurrent', 'thanks', 'droppedUninstall',
   ]
   for (const key of blocks) {
     for (const line of message(loaded, key, keysWithValues[key]).split('\n')) {

@@ -91,8 +91,9 @@ export function uvInstallCommand(messages, platform = process.platform) {
 
 /**
  * `terminal` and `agent` are injectable so the command tests can drive the interactive path.
+ * Missing `uv` does not stop the run; callers decide how to warn and degrade when `uv` is null.
  * @param {{ interactive: boolean, runner: Runner, messages: Record<string, any>, platform?: string, terminal?: () => boolean, agent?: () => Promise<string | null> }} options
- * @returns {Promise<void>}
+ * @returns {Promise<{ uv: string | null }>}
  */
 export async function runPreflight(options) {
   const {
@@ -111,14 +112,13 @@ export async function runPreflight(options) {
   if (wsl) throw new PreflightError(message(messages, 'wslWindowsNode'))
 
   const uv = await uvVersion(runner)
-  if (uv === null) {
-    throw new PreflightError(message(messages, 'uvMissing', { installCommand: uvInstallCommand(messages, platform) }))
-  }
 
-  if (!interactive) return
+  if (!interactive) return { uv }
 
   if (!terminal()) throw new PreflightError(message(messages, 'needsTerminal'))
 
   const agent = await readAgent()
   if (agent) throw new PreflightError(message(messages, 'insideAgent', { agent }))
+
+  return { uv }
 }

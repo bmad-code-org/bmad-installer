@@ -207,10 +207,25 @@ test('renderSummary groups modules by version, drops the brand prefix and picks 
   report.current = false
   report.next = 'npx skills update'
   assert.ok(renderSummary(report, { messages, modules, directory: '/d', problems: false }).body.endsWith('Next: npx skills update'))
+
+  const fallback = renderSummary(null, {
+    messages,
+    modules,
+    directory: '/tmp/demo',
+    agents: ['Claude Code'],
+    problems: false,
+    fallbackModules: ['core-tools', 'method'],
+  })
+  assert.equal(fallback.title, 'Installed')
+  assert.equal(fallback.body, 'Project /tmp/demo\nModules Core Tools, Method\nAgents Claude Code\n\nNext: bmad setup')
 })
 
 test('problemLines lists failures first and is empty for a clean report', () => {
   assert.deepEqual(problemLines(fixture('status-fresh.json'), [], messages), [])
+  assert.deepEqual(problemLines(null, [], messages), [])
+  assert.deepEqual(problemLines(null, [{ name: 'bmad-x', status: 'failed', error: 'network' }], messages), [
+    'Failed: bmad-x (network)',
+  ])
   const report = fixture('status-fresh.json')
   report.problems = [{ kind: 'duplicate', message: 'two copies of bmad' }]
   assert.deepEqual(problemLines(report, [{ name: 'bmad-x', status: 'failed', error: 'network' }], messages), [

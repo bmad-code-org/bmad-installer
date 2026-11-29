@@ -1,13 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { update } from '../../src/commands/update.js'
+import { uvInstallCommand } from '../../src/preflight.js'
 import {
   HOME,
   detectWith,
   fakeBmadScripts,
   fakePrompts,
+  fakeRunner,
   fakeSkillsCli,
   listed,
   makeDeps,
@@ -38,7 +40,7 @@ test('nothing to update without the bmad skill', async () => {
 test('the update re-adds each installed module whole to the agents holding bmad, then reports and closes', async (t) => {
   const dir = await tempDir(t)
   const { prompts, said } = fakePrompts()
-  const { cli, requests } = fakeSkillsCli({ lists: [[listed('bmad'), listed('bmod-method')]] })
+  const { cli, requests } = fakeSkillsCli({ lists: [[listed('bmad'), listed('bmod-core-tools'), listed('bmod-method')]] })
   const { scripts, seen } = fakeBmadScripts({ statuses: [statusOf(), statusOf()] })
   const detect = detectWith([join(HOME, '.grok'), join(dir, '.claude', 'skills', 'bmad'), join(dir, '.agents', 'skills', 'bmad')])
 
@@ -147,7 +149,7 @@ test('a listed module stays on the branch the project lock recorded for its reco
 
 test('an update that could not read the install first says so and exits 1', async () => {
   const { prompts, said } = fakePrompts()
-  const { cli, requests } = fakeSkillsCli({ lists: [[listed('bmad'), listed('bmod-method')]] })
+  const { cli, requests } = fakeSkillsCli({ lists: [[listed('bmad'), listed('bmod-core-tools'), listed('bmod-method')]] })
   let calls = 0
   const scripts = /** @type {any} */ ({
     async status() {
@@ -186,4 +188,50 @@ test('an update of a project holding the old suite installs Creative in its plac
     'bmad-code-org/BMAD-METHOD/skills/method',
     'bmad-code-org/BMAD-METHOD/skills/creative',
   ])
+})
+
+test('update in a v6-only project stops with legacyNoV7 and exits 1', async (t) => {
+  const dir = await tempDir(t)
+  await mkdir(join(dir, '_bmad', '_config'), { recursive: true })
+  await writeFile(join(dir, '_bmad', '_config', 'manifest.yaml'), 'modules: []\n')
+  const { prompts, said } = fakePrompts()
+  const { cli, requests } = fakeSkillsCli({ lists: [[]] })
+
+  const code = await update(updateOptions({ directory: dir }), makeDeps({ prompts, skillsCli: cli, bmadScripts: fakeBmadScripts({ statuses: [] }).scripts, cwd: dir }))
+
+  assert.equal(code, 1)
+  assert.deepEqual(said.fails, [messages.legacyNoV7])
+  assert.equal(only(requests).length, 0)
+})
+
+test('update without uv warns uvMissing, updates listed modules, skips bmadScripts, and exits 0', async (t) => {
+  const dir = await tempDir(t)
+  const { prompts, said } = fakePrompts()
+  const { cli, requests } = fakeSkillsCli({ lists: [[listed('bmad'), listed('bmod-core-tools'), listed('bmod-method')]] })
+  const { runner } = fakeRunner({ uv: false })
+  let scriptsCalled = false
+  const scripts = /** @type {any} */ ({
+    async status() {
+      scriptsCalled = true
+      return statusOf()
+    },
+    async migrations() {
+      scriptsCalled = true
+      return []
+    },
+  })
+
+  const code = await update(updateOptions({ directory: dir }), makeDeps({ prompts, skillsCli: cli, bmadScripts: scripts, cwd: dir, runner }))
+
+  assert.equal(code, 0)
+  assert.equal(scriptsCalled, false)
+  assert.deepEqual(only(requests).map((request) => request.source), [
+    'bmad-code-org/BMAD-METHOD/skills/core-tools',
+    'bmad-code-org/BMAD-METHOD/skills/method',
+  ])
+  assert.ok(said.warns.includes(messages.uvMissing.replace('{installCommand}', uvInstallCommand(messages))))
+  assert.equal(said.warns.includes(messages.updateUnreadInstall), false)
+  const summary = said.notes.at(-1) ?? ''
+  assert.ok(summary.startsWith(messages.summaryTitleUpdated))
+  assert.ok(summary.includes('Core Tools, Method'))
 })

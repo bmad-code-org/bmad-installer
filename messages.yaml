@@ -29,16 +29,18 @@ updateAvailable: |-
   npm cache clean --force && npx bmad-method@{tag} install
 
 nodeTooOld: |-
-  Node {version} is too old. This installer needs Node 22 or newer.
-  Install Node 22, then run this again.
+  Node {version} is too old. BMad v7 (and the skills CLI) need Node 22+.
+  Upgrade Node and try again, or run npx bmad-method@6 install for v6.
 
 nodeBelowSkillsFloor: |-
   Node {version} is below the 22.20.0 the skills CLI asks for,
   which may be why this failed. Upgrade Node and try again.
 
 uvMissing: |-
-  uv is not installed. The BMad scripts need it.
-  Install it with:
+  uv was not found on your PATH — continuing anyway.
+  BMad skills still install fine, though setup and helper scripts work
+  best with uv (without it, you'll have a more manual experience).
+  Install uv anytime (or ask your coding agent to install it):
   {installCommand}
   More ways: https://docs.astral.sh/uv/getting-started/installation/
 
@@ -66,9 +68,19 @@ directoryCreateConfirm: "{directory} does not exist. Create it?"
 directoryConfirm: "Install into {directory}?"
 
 legacyManifest: |-
-  Found an older BMad install at _bmad/_config/manifest.yaml.
-  This installer leaves it alone. Back up _bmad/ and _bmad-output/
-  first; bmad setup handles v6 cleanup and migrations.
+  Found a BMad v6 install at _bmad/_config/manifest.yaml.
+  This is the BMad v7 installer (skills). To stay on or update v6,
+  run: npx bmad-method@6 install
+  To upgrade to v7, back up _bmad/ and _bmad-output/ first;
+  bmad setup handles v6 cleanup and migrations.
+
+legacyUpgradeConfirm: "Install BMad v7 into this v6 project?"
+
+legacyNoV7: |-
+  Found a BMad v6 install at _bmad/_config/manifest.yaml.
+  To stay on or update v6, run: npx bmad-method@6 install
+  To upgrade to v7, back up _bmad/ and _bmad-output/, then run:
+  npx bmad-method install
 
 existingInstallPrompt: "BMad is already installed here. What do you want to do?"
 
@@ -117,6 +129,12 @@ statusSpinner: "Reading the BMad install"
 nothingToUpdate: "No BMad install here to update. Run npx bmad-method install first."
 
 nothingInstalled: "There is no BMad install here. Run npx bmad-method install first."
+
+statusNoUv: |-
+  BMad install (limited check — uv is not installed)
+  Modules: {modules}
+  Skills installed: {count}
+  Install uv for full status, setup, and helper scripts.
 
 updatingSpinner: "Updating {what}"
 updateUnreadInstall: |-
