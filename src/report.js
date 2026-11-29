@@ -157,13 +157,22 @@ function groupedModules(report, modules, messages) {
 }
 
 /**
+ * Drops the leading `BMad ` prefix where the surrounding heading already carries the brand.
+ * @param {string} name
+ * @returns {string}
+ */
+export function stripBrandPrefix(name) {
+  return name.replace(/^BMad\s+/, '')
+}
+
+/**
  * The summary sits under "BMad is installed", so the brand prefix would only push the line past the box width.
  * @param {ModuleDefinition[]} modules
  * @param {string} code
  * @returns {string}
  */
 function shortModuleName(modules, code) {
-  return moduleName(modules, code).replace(/^BMad /, '')
+  return stripBrandPrefix(moduleName(modules, code))
 }
 
 /**

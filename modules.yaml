@@ -13,35 +13,30 @@ modules:
   - code: method
     aliases: [bmm]
     name: BMad Method
-    description: Plan, spec and build software with agile AI agents
+    description: Facilitated AI SDLC — discovery, specs, UX, architecture & build
     source: bmad-code-org/BMAD-METHOD/skills/method
     record: bmod-method
     default: true
 
   - code: toolsmith
     name: BMad Toolsmith
-    description: Build, convert, review and package skills, agents and modules
+    description: Forge custom skills, expert personas & org/community BMODs — with evals
     source: bmad-code-org/BMAD-METHOD/skills/toolsmith
     record: bmod-toolsmith
     default: true
 
-  - code: founder
-    name: BMad Founder
-    description: Nadia the Founder Advisor, for the business side of a startup
-    source: bmad-code-org/BMAD-METHOD/skills/founder
-    record: bmad-founder-agent-advisor
-
   - code: tea
     name: BMad Test Architect
-    description: Murat, for test planning, automation, evaluation and release decisions
+    description: Enterprise test strategy, automation, traceability & release gates
     # The repository root also holds test fixture skills, so the source is its skills folder.
     source: bmad-code-org/bmad-method-test-architecture-enterprise/skills
     record: bmod-tea
+    requires: [method]
 
   - code: bmad-loop
     aliases: [loop]
     name: BMad Loop
-    description: Runs stories unattended (implement, review, verify, commit). Early beta
+    description: Unattended story runner — implement, review, verify, commit · beta
     source: bmad-code-org/bmad-loop/skills
     record: bmod-bmad-loop
     requires: [method]
@@ -50,6 +45,12 @@ modules:
   - code: creative
     aliases: [cis]
     name: BMad Creative
-    description: Clio the Creative Director, for stories, talks, your voice, visuals and hard non-code problems
+    description: Creative direction for talks, stories, decks, voice & hard problems
     source: bmad-code-org/BMAD-METHOD/skills/creative
     record: bmad-creative-agent-director
+
+  - code: founder
+    name: BMad Founder
+    description: Founder & venture advisory — validation, models, pricing & decks
+    source: bmad-code-org/BMAD-METHOD/skills/founder
+    record: bmad-founder-agent-advisor

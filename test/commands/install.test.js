@@ -197,8 +197,17 @@ test('unticking an installed module keeps it and says so', async (t) => {
 
   await install(options({ directory: dir }), makeDeps({ prompts, skillsCli: cli, bmadScripts: scripts, cwd: dir, detect: heldBy(dir, '.claude/skills') }))
 
-  assert.ok(said.warns.includes(messages.modulesKept.replace('{modules}', 'BMad Method')), said.warns.join('\n'))
+  const expectedKept = messages.modulesKept.replace('{modules}', 'BMad Method')
+  assert.ok(said.warns.includes(expectedKept), said.warns.join('\n'))
   assert.deepEqual(only(requests).map((request) => request.source), ['bmad-code-org/BMAD-METHOD/skills/founder'])
+
+  const flagRun = fakePrompts()
+  const flagCli = fakeSkillsCli({ lists: [[listed('bmad'), listed('bmod-core-tools'), listed('bmod-method')], RECORDS.map(listed)] })
+  await install(
+    options({ directory: dir, yes: true, modules: 'founder' }),
+    makeDeps({ prompts: flagRun.prompts, skillsCli: flagCli.cli, bmadScripts: fakeBmadScripts({ statuses: [installed, installed] }).scripts, cwd: dir, detect: heldBy(dir, '.claude/skills') }),
+  )
+  assert.ok(flagRun.said.warns.includes(expectedKept))
 })
 
 test('--modules with a folder installs that module whole next to the listed ones', async (t) => {
