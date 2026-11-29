@@ -6,6 +6,7 @@ import {
   nodeFailureHint,
   nodeVersionState,
   runPreflight,
+  uvInstallCommand,
   uvVersion,
   wslRunningWindowsNode,
 } from '../src/preflight.js'
@@ -118,8 +119,11 @@ test('hasTerminal needs both streams to be a TTY', () => {
   assert.equal(hasTerminal(unknown, tty), false)
 })
 
-test('runPreflight passes when uv answers', async () => {
-  await runPreflight({ interactive: false, runner: uvOk(), messages, platform: 'darwin' })
+test('runPreflight passes and reports uv when uv answers', async () => {
+  assert.deepEqual(
+    await runPreflight({ interactive: false, runner: uvOk(), messages, platform: 'darwin' }),
+    { uv: '0.5.31' },
+  )
 })
 
 test('nodeFailureHint speaks only for a Node below the skills CLI floor', () => {
@@ -128,28 +132,31 @@ test('nodeFailureHint speaks only for a Node below the skills CLI floor', () => 
   assert.equal(nodeFailureHint(messages, '24.1.0'), null)
 })
 
-test('runPreflight stops with the platform install command when uv is missing', async () => {
-  await assert.rejects(
-    () => runPreflight({
+test('runPreflight allows progression with uv null when uv is missing', async () => {
+  assert.deepEqual(
+    await runPreflight({
       interactive: false,
       runner: fakeRunner({ code: null, error: 'spawn uv ENOENT' }),
       messages,
       platform: 'darwin',
     }),
-    (error) => error instanceof PreflightError && error.message === 'uv is missing. Install it with brew install uv',
+    { uv: null },
   )
-})
-
-test('runPreflight falls back to the linux install command', async () => {
-  await assert.rejects(
-    () => runPreflight({
+  assert.deepEqual(
+    await runPreflight({
       interactive: false,
       runner: fakeRunner({ code: 1 }),
       messages,
       platform: 'freebsd',
     }),
-    (error) => error instanceof PreflightError && error.message === 'uv is missing. Install it with curl uv',
+    { uv: null },
   )
+})
+
+test('uvInstallCommand returns the platform command and falls back to linux', () => {
+  assert.equal(uvInstallCommand(messages, 'darwin'), 'brew install uv')
+  assert.equal(uvInstallCommand(messages, 'win32'), 'irm uv')
+  assert.equal(uvInstallCommand(messages, 'freebsd'), 'curl uv')
 })
 
 test('runPreflight stops a Windows node launched from a WSL shell', async () => {

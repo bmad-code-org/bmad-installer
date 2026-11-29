@@ -86,7 +86,7 @@ export function renderMigrations(migrations, messages) {
 
 /**
  * What failed or is still missing, one line each; empty when nothing is wrong.
- * @param {StatusReport} report
+ * @param {StatusReport | null} report
  * @param {AddResult[]} failures
  * @param {Messages} messages
  * @returns {string[]}
@@ -94,6 +94,7 @@ export function renderMigrations(migrations, messages) {
 export function problemLines(report, failures, messages) {
   const lines = []
   if (failures.length > 0) lines.push(renderFailures(failures, messages))
+  if (!report) return lines
   for (const record of report.missing_module_records) {
     lines.push(message(messages, 'reportMissingRecord', { install: record.install ?? '' }))
   }
@@ -114,33 +115,55 @@ export function problemLines(report, failures, messages) {
 
 /**
  * The closing summary of an install or update: where, which modules, which agents, what next.
- * @param {StatusReport} report
- * @param {{ messages: Messages, modules: ModuleDefinition[], directory: string, agents?: string[], problems: boolean, updated?: boolean }} options
+ * When `report` is null (e.g. without uv), module names come from `fallbackModules` without versions.
+ * @param {StatusReport | null} report
+ * @param {{ messages: Messages, modules: ModuleDefinition[], directory: string, agents?: string[], problems: boolean, updated?: boolean, fallbackModules?: string[] }} options
  * @returns {{ title: string, body: string }}
  */
 export function renderSummary(report, options) {
-  const { messages, modules, directory, agents, problems, updated } = options
-  /** @type {Map<string, string[]>} */
-  const byVersion = new Map()
-  for (const entry of report.modules) {
-    // The summary sits under "BMad is installed", so the brand prefix would only push the line past the box width.
-    const name = moduleName(modules, entry.module).replace(/^BMad /, '')
-    byVersion.set(entry.version, [...(byVersion.get(entry.version) ?? []), name])
-  }
-  const installed = [...byVersion]
-    .map(([version, names]) => message(messages, 'summaryModuleGroup', { names: names.join(', '), version }))
-    .join('; ')
+  const { messages, modules, directory, agents, problems, updated, fallbackModules = [] } = options
+  const installed = report
+    ? groupedModules(report, modules, messages)
+    : fallbackModules.map((code) => shortModuleName(modules, code)).join(', ')
   const lines = [
     message(messages, 'summaryProject', { directory }),
     message(messages, 'summaryModules', { modules: installed }),
   ]
   if (agents) lines.push(message(messages, 'summaryAgents', { agents: agents.join(', ') }))
   lines.push('')
-  if (report.current) lines.push(message(messages, 'summaryNextCurrent'))
+  if (!report) lines.push(message(messages, 'summaryNextSetup'))
+  else if (report.current) lines.push(message(messages, 'summaryNextCurrent'))
   else if (report.next === SETUP_NEXT) lines.push(message(messages, 'summaryNextSetup'))
   else lines.push(message(messages, 'summaryNextOther', { next: report.next ?? '' }))
   const title = updated ? (problems ? 'summaryTitleUpdatedProblems' : 'summaryTitleUpdated') : (problems ? 'summaryTitleProblems' : 'summaryTitle')
   return { title: message(messages, title), body: lines.join('\n') }
+}
+
+/**
+ * @param {StatusReport} report
+ * @param {ModuleDefinition[]} modules
+ * @param {Messages} messages
+ * @returns {string}
+ */
+function groupedModules(report, modules, messages) {
+  /** @type {Map<string, string[]>} */
+  const byVersion = new Map()
+  for (const entry of report.modules) {
+    byVersion.set(entry.version, [...(byVersion.get(entry.version) ?? []), shortModuleName(modules, entry.module)])
+  }
+  return [...byVersion]
+    .map(([version, names]) => message(messages, 'summaryModuleGroup', { names: names.join(', '), version }))
+    .join('; ')
+}
+
+/**
+ * The summary sits under "BMad is installed", so the brand prefix would only push the line past the box width.
+ * @param {ModuleDefinition[]} modules
+ * @param {string} code
+ * @returns {string}
+ */
+function shortModuleName(modules, code) {
+  return moduleName(modules, code).replace(/^BMad /, '')
 }
 
 /**

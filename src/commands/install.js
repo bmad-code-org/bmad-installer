@@ -1,7 +1,9 @@
 import { detectContext, everyAgentHolds } from '../agents.js'
 import { SETUP_NEXT } from '../bmad-scripts.js'
+import { installedModuleCodes } from '../installed.js'
 import { message } from '../messages.js'
-import { nodeFailureHint, runPreflight } from '../preflight.js'
+import { nodeFailureHint, runPreflight, uvInstallCommand } from '../preflight.js'
+import { Cancelled } from '../prompts.js'
 import { renderFailures } from '../report.js'
 import { agentsToInstall } from './agent-choice.js'
 import { applyCalls } from './apply.js'
@@ -25,12 +27,17 @@ export async function install(options, deps) {
 
   prompts.showIntro(messages)
   await announceUpdate(deps)
-  await runPreflight({ interactive, runner, messages, terminal: deps.terminal, agent: deps.agent })
+  const { uv } = await runPreflight({ interactive, runner, messages, terminal: deps.terminal, agent: deps.agent })
+  const hasUv = uv !== null
+  if (!hasUv) prompts.warn(message(messages, 'uvMissing', { installCommand: uvInstallCommand(messages) }))
 
   const directory = await resolveDirectory(options, deps, interactive)
-  const existing = await readExisting(directory, deps)
+  const existing = await readExisting(directory, deps, { hasUv })
+  if (existing.state.legacyManifest && existing.codes.length === 0 && interactive) {
+    if (!(await prompts.confirm(message(messages, 'legacyUpgradeConfirm'), false))) throw new Cancelled()
+  }
   if (existing.codes.length > 0 && interactive && (await prompts.chooseExistingAction(messages)) === 'update') {
-    return update({ ...options, directory }, deps, { checked: true })
+    return update({ ...options, directory }, deps, { checked: true, hasUv })
   }
 
   const picked = await pickModuleCodes(options, deps, existing)
@@ -51,22 +58,29 @@ export async function install(options, deps) {
   }
 
   const agents = await agentsToInstall(options, deps, directory, interactive)
-  const { failures, bmadSkillDir, report } = await applyCalls(deps, {
+  const { failures, bmadSkillDir, report, skills } = await applyCalls(deps, {
     directory,
     agents,
     spinner: 'installingSpinner',
+    hasUv,
     plan: () => {
       const context = (deps.detect ?? detectContext)(directory)
       return moduleCalls(chosen, existing.report, (record) => everyAgentHolds(deps.agents, agents, record, context))
     },
   })
-  if (!bmadSkillDir || !report) {
+  if (!bmadSkillDir || (hasUv && !report)) {
     prompts.fail(failures.length > 0
       ? [renderFailures(failures, messages), nodeFailureHint(messages, deps.node)].filter(Boolean).join('\n')
       : message(messages, 'firstInstallNotInProject', { directory }))
     return 1
   }
 
-  await endRun(deps, { report, bmadSkillDir, before: existing.versions, failures, directory, agents, repeat: repeatCommand(chosen, agents) })
-  return failures.length === 0 && (report.current || report.next === SETUP_NEXT) ? 0 : 1
+  const fallbackModules = report
+    ? undefined
+    : [...new Set([
+        ...installedModuleCodes({ skills, bmadSkillDir, legacyManifest: false }, modules),
+        ...chosen.filter((module) => module.custom).map((module) => module.code),
+      ])]
+  await endRun(deps, { report, bmadSkillDir, before: existing.versions, failures, directory, agents, repeat: repeatCommand(chosen, agents), fallbackModules })
+  return failures.length === 0 && (!report || report.current || report.next === SETUP_NEXT) ? 0 : 1
 }

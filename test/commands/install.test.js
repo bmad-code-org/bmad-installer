@@ -1,7 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { install } from '../../src/commands/install.js'
+import { uvInstallCommand } from '../../src/preflight.js'
+import { Cancelled } from '../../src/prompts.js'
 import { createSkillsCli } from '../../src/skills-cli.js'
 import {
   RECORDS,
@@ -338,4 +341,98 @@ test('a project with only missing locked skills installs as a fresh project', as
   assert.equal(code, 0)
   assert.equal(asked.includes('existing'), false)
   assert.equal(said.warns.some((warning) => warning.includes('Still installed')), false)
+})
+
+test('installing without uv warns uvMissing, skips bmad scripts, and still prints the summary', async (t) => {
+  const dir = await tempDir(t)
+  const { prompts, said } = fakePrompts()
+  const { cli, requests } = fakeSkillsCli({ lists: [[], RECORDS.map(listed)] })
+  const { runner } = fakeRunner({ uv: false })
+  let migrationsCalled = false
+  const scripts = /** @type {any} */ ({
+    async status() {
+      throw new Error('setup.py --status should not run without uv')
+    },
+    async migrations() {
+      migrationsCalled = true
+      return []
+    },
+  })
+
+  const code = await install(
+    options({ directory: dir, yes: true, tools: 'claude-code' }),
+    makeDeps({ prompts, skillsCli: cli, bmadScripts: scripts, cwd: dir, runner }),
+  )
+
+  assert.equal(code, 0)
+  assert.equal(migrationsCalled, false)
+  assert.equal(only(requests).length, 3)
+  assert.ok(said.warns.includes(messages.uvMissing.replace('{installCommand}', uvInstallCommand(messages))))
+  const summary = said.notes.at(-1) ?? ''
+  assert.ok(summary.startsWith(messages.summaryTitle))
+  assert.ok(summary.includes('Core Tools, Method'))
+  assert.ok(summary.includes('bmad setup'))
+})
+
+test('interactive install in a v6-only project warns and asks to confirm before upgrading', async (t) => {
+  const dir = await tempDir(t)
+  await mkdir(join(dir, '_bmad', '_config'), { recursive: true })
+  await writeFile(join(dir, '_bmad', '_config', 'manifest.yaml'), 'modules: []\n')
+
+  const declined = fakePrompts({ confirm: (/** @type {string} */ question) => question !== messages.legacyUpgradeConfirm })
+  const declinedCli = fakeSkillsCli({ lists: [[]] })
+  const { scripts } = fakeBmadScripts({ statuses: [statusOf()] })
+  await assert.rejects(
+    () => install(options({ directory: dir }), makeDeps({ prompts: declined.prompts, skillsCli: declinedCli.cli, bmadScripts: scripts, cwd: dir })),
+    Cancelled,
+  )
+  assert.ok(declined.said.warns.includes(messages.legacyManifest))
+  assert.ok(declined.confirmations.some((entry) => entry.message === messages.legacyUpgradeConfirm && entry.initial === false))
+  assert.equal(only(declinedCli.requests).length, 0)
+
+  const accepted = fakePrompts({ confirm: true, modules: ['method'] })
+  const acceptedCli = fakeSkillsCli({ lists: [[], RECORDS.map(listed)] })
+  const code = await install(
+    options({ directory: dir }),
+    makeDeps({ prompts: accepted.prompts, skillsCli: acceptedCli.cli, bmadScripts: fakeBmadScripts({ statuses: [statusOf()] }).scripts, cwd: dir }),
+  )
+  assert.equal(code, 0)
+  assert.ok(accepted.confirmations.some((entry) => entry.message === messages.legacyUpgradeConfirm && entry.initial === false))
+  assert.equal(only(acceptedCli.requests).length, 2)
+})
+
+test('headless install in a v6-only project warns without confirming and proceeds', async (t) => {
+  const dir = await tempDir(t)
+  await mkdir(join(dir, '_bmad', '_config'), { recursive: true })
+  await writeFile(join(dir, '_bmad', '_config', 'manifest.yaml'), 'modules: []\n')
+
+  const { prompts, asked, said } = fakePrompts()
+  const { cli, requests } = fakeSkillsCli({ lists: [[], RECORDS.map(listed)] })
+  const code = await install(
+    options({ directory: dir, yes: true, tools: 'claude-code' }),
+    makeDeps({ prompts, skillsCli: cli, bmadScripts: fakeBmadScripts({ statuses: [statusOf()] }).scripts, cwd: dir }),
+  )
+
+  assert.equal(code, 0)
+  assert.ok(said.warns.includes(messages.legacyManifest))
+  assert.equal(asked.includes('confirm'), false)
+  assert.equal(only(requests).length, 3)
+})
+
+test('interactive install with both v7 skills and a legacy manifest does not ask legacyUpgradeConfirm', async (t) => {
+  const dir = await tempDir(t)
+  await mkdir(join(dir, '_bmad', '_config'), { recursive: true })
+  await writeFile(join(dir, '_bmad', '_config', 'manifest.yaml'), 'modules: []\n')
+
+  const { prompts, asked, said, confirmations } = fakePrompts({ existing: 'update' })
+  const { cli } = fakeSkillsCli({ lists: [[listed('bmad'), listed('bmod-method')]] })
+  const code = await install(
+    options({ directory: dir }),
+    makeDeps({ prompts, skillsCli: cli, bmadScripts: fakeBmadScripts({ statuses: [statusOf(), statusOf()] }).scripts, cwd: dir }),
+  )
+
+  assert.equal(code, 0)
+  assert.ok(said.warns.includes(messages.legacyManifest))
+  assert.ok(asked.includes('existing'))
+  assert.equal(confirmations.some((entry) => entry.message === messages.legacyUpgradeConfirm), false)
 })

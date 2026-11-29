@@ -13,14 +13,16 @@ import { selectMigrations, versionsByCode } from './install-plan.js'
  * wrong if anything, the summary, the commands people reuse, and the links. `before` holds the
  * module versions from before the run.
  * @param {CommandDeps} deps
- * @param {{ report: StatusReport, bmadSkillDir: string, before: Record<string, string>, failures: AddResult[], directory: string, agents?: string[], repeat?: string, updated?: boolean }} run
+ * @param {{ report: StatusReport | null, bmadSkillDir: string, before: Record<string, string>, failures: AddResult[], directory: string, agents?: string[], repeat?: string, updated?: boolean, fallbackModules?: string[] }} run
  */
 export async function endRun(deps, run) {
   const { bmadScripts, messages, modules, prompts } = deps
-  const migrations = selectMigrations(await bmadScripts.migrations(run.bmadSkillDir), {
-    before: run.before,
-    after: versionsByCode(run.report),
-  })
+  const migrations = run.report
+    ? selectMigrations(await bmadScripts.migrations(run.bmadSkillDir), {
+        before: run.before,
+        after: versionsByCode(run.report),
+      })
+    : []
   if (migrations.length > 0) prompts.showNote(renderMigrations(migrations, messages))
 
   const problems = problemLines(run.report, run.failures, messages)
@@ -31,7 +33,15 @@ export async function endRun(deps, run) {
   const agents = run.agents?.map((id) => (id === UNIVERSAL_AGENT
     ? message(messages, 'universalAgentName')
     : deps.agents.find((agent) => agent.id === id)?.name ?? id))
-  const summary = renderSummary(run.report, { messages, modules, directory: run.directory, agents, problems: problems.length > 0, updated: run.updated })
+  const summary = renderSummary(run.report, {
+    messages,
+    modules,
+    directory: run.directory,
+    agents,
+    problems: problems.length > 0,
+    updated: run.updated,
+    fallbackModules: run.fallbackModules,
+  })
   prompts.showNote(summary.body, summary.title)
 
   if (!run.updated) {

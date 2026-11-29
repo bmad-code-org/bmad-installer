@@ -50,6 +50,8 @@ export function fakePrompts(answers = {}) {
   const asked = []
   /** @type {{ initial: string[] }[]} */
   const pickers = []
+  /** @type {{ message: string, initial: boolean | undefined }[]} */
+  const confirmations = []
   const prompts = /** @type {any} */ ({
     showIntro: () => asked.push('intro'),
     showNote: (/** @type {string} */ t, /** @type {string | undefined} */ title) => said.notes.push(title ? `${title}\n${t}` : t),
@@ -60,7 +62,11 @@ export function fakePrompts(answers = {}) {
     finish: (/** @type {string} */ t) => said.finish.push(t),
     startSpinner: () => ({ stop: () => {}, update: () => {} }),
     askDirectory: async (/** @type {any} */ _m, /** @type {string} */ d) => (asked.push('directory'), d),
-    confirm: async () => (asked.push('confirm'), answers.confirm ?? true),
+    confirm: async (/** @type {string} */ question, /** @type {boolean | undefined} */ initial) => (
+      asked.push('confirm'),
+      confirmations.push({ message: question, initial }),
+      typeof answers.confirm === 'function' ? answers.confirm(question, initial) : (answers.confirm ?? true)
+    ),
     chooseModules: async () => (asked.push('modules'), answers.modules ?? ['method']),
     chooseAgents: async (/** @type {any} */ _m, /** @type {any} */ _a, /** @type {{ initial: string[] }} */ picker) => {
       asked.push('agents')
@@ -69,7 +75,7 @@ export function fakePrompts(answers = {}) {
     },
     chooseExistingAction: async () => (asked.push('existing'), answers.existing ?? 'modify'),
   })
-  return { prompts, said, asked, pickers }
+  return { prompts, said, asked, pickers, confirmations }
 }
 
 /**
