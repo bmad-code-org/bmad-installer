@@ -117,7 +117,11 @@ installedTagNoVersion: "installed"
 
 modulesPrompt: "Which modules do you want?"
 
+modulesNone: "none"
+
 moduleRequiredTag: "[required by {by}]"
+
+moduleNotice: "↳ {notice}"
 
 moduleAutoSelected: "Auto-selected {modules} (required by {by})."
 
@@ -128,7 +132,7 @@ deprecatedModule: "{module} is deprecated. {reason}"
 modulesRequired: "Also installing {modules}: a module you picked needs it."
 
 modulesKept: |-
-  Unticked modules stay installed.
+  Still installed: {modules}.
   Ask the BMad Agent to remove a module, or run npx skills remove.
 
 agentsPrompt: "Which coding agents should get the skills?"

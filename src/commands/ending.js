@@ -42,7 +42,7 @@ export async function endRun(deps, run) {
     updated: run.updated,
     fallbackModules: run.fallbackModules,
   })
-  prompts.showNote(summary.body, summary.title)
+  prompts.showNote(summary.body, summary.title, { accentAfterBlank: true })
 
   if (!run.updated) {
     const commands = [message(messages, 'updateLater')]
