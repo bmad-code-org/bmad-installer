@@ -13,7 +13,13 @@ const NOTE_WIDTH = 74
 
 /** @type {Record<string, Record<string, string | number>>} */
 const keysWithValues = {
+  logoMark: {},
+  logoWide: {},
+  logoNarrow: {},
+  eyebrow: {},
   intro: {},
+  credit: {},
+  title: {},
   updateAvailable: { current: '6.13.0-next.0', latest: '6.13.0-next.1', tag: 'next' },
   nodeTooOld: { version: '20.11.0' },
   nodeBelowSkillsFloor: { version: '22.13.0' },
@@ -33,7 +39,12 @@ const keysWithValues = {
   foundModules: {},
   installedSuffix: { version: '6.13.0-next' },
   installedSuffixNoVersion: {},
+  installedVersionTag: { version: '7.0.0' },
+  installedTagNoVersion: {},
   modulesPrompt: {},
+  moduleRequiredTag: { by: 'Loop' },
+  moduleAutoSelected: { modules: 'BMad Method', by: 'BMad Loop' },
+  moduleLockedBy: { module: 'BMad Method', by: 'BMad Loop' },
   deprecatedModule: { module: 'BMad Method', reason: 'Replaced by another module.' },
   agentsPrompt: {},
   agentsPlaceholder: {},
@@ -47,7 +58,7 @@ const keysWithValues = {
   statusNoUv: { modules: 'BMad Core Tools, BMad Method', count: 24 },
   updatingSpinner: { what: 'BMad Method' },
   modulesRequired: { modules: 'BMad Method' },
-  modulesKept: { modules: 'BMad Method' },
+  modulesKept: {},
   updateNotListed: { modules: 'acme' },
   updateUnreadInstall: {},
   migrationsAvailable: {},
@@ -135,8 +146,10 @@ test('droppedFlags has one line for every dropped flag', () => {
 
 test('the ending names setup, the update command and every link once', () => {
   const next = message(loaded, 'summaryNextSetup')
-  assert.ok(next.includes('bmad setup'))
-  assert.ok(message(loaded, 'updateLater').includes('npx bmad-method update'))
+  assert.ok(next.includes("'bmad setup'"))
+  const updateLater = message(loaded, 'updateLater')
+  assert.ok(updateLater.includes("'bmad update'"))
+  assert.ok(updateLater.includes('npx bmad-method update'))
   const thanks = message(loaded, 'thanks')
   for (const link of [
     'https://blog.bmadcode.com',
@@ -147,13 +160,15 @@ test('the ending names setup, the update command and every link once', () => {
     'https://bmadcode.com/#contact',
   ]) {
     assert.ok(thanks.includes(link), `thanks is missing: ${link}`)
-    assert.equal(message(loaded, 'intro').includes(link), false, `intro repeats ${link}`)
+    for (const bannerKey of ['eyebrow', 'intro', 'credit']) {
+      assert.equal(message(loaded, bannerKey).includes(link), false, `${bannerKey} repeats ${link}`)
+    }
   }
 })
 
 test('the prose blocks fit the clack note box without rewrapping', () => {
   const blocks = [
-    'intro', 'updateAvailable', 'nodeTooOld', 'nodeBelowSkillsFloor', 'uvMissing', 'wslWindowsNode',
+    'eyebrow', 'intro', 'credit', 'updateAvailable', 'nodeTooOld', 'nodeBelowSkillsFloor', 'uvMissing', 'wslWindowsNode',
     'needsTerminal', 'insideAgent', 'legacyManifest', 'legacyNoV7', 'modulesKept', 'firstInstallNotInProject', 'unknownTools', 'repeatInstall',
     'nothingInstalled', 'nothingToUpdate', 'statusNoUv', 'cancelled', 'summaryNextSetup', 'summaryNextCurrent', 'thanks', 'droppedUninstall',
   ]
@@ -164,10 +179,19 @@ test('the prose blocks fit the clack note box without rewrapping', () => {
   }
 })
 
-test('intro is two lines with the docs link', () => {
-  const text = message(loaded, 'intro')
-  assert.equal(text.split('\n').length, 2)
-  assert.ok(text.includes('https://docs.bmad-method.org'))
+test('banner copy fits the 72-column narrow box and carries the docs link and v7 pill', () => {
+  assert.equal(message(loaded, 'title'), 'BMad Installer V7')
+  const eyebrow = message(loaded, 'eyebrow')
+  const intro = message(loaded, 'intro')
+  const credit = message(loaded, 'credit')
+  assert.ok(eyebrow.includes('BMad Agent as Chief of Staff'))
+  assert.ok(eyebrow.includes('scale-adaptive facilitation engine'))
+  assert.equal(intro.split('\n').length, 2)
+  assert.ok(credit.includes('https://docs.bmad-method.org'))
+  assert.ok(credit.includes('© BMad Code'))
+  for (const line of [eyebrow, ...intro.split('\n'), credit]) {
+    assert.ok([...line].length <= 72, `banner line exceeds 72 columns (${[...line].length}): ${line}`)
+  }
 })
 
 test('render fills placeholders and throws when a value is missing', () => {

@@ -1,27 +1,44 @@
-# The v6 wordmark: logoWide from 101 columns, logoNarrow from 48, none below.
+# The v7 banner: logoMark beside logoWide from 116 columns, beside stacked logoNarrow from 78, text intro below 78.
+logoMark: |-
+  ████████▄  ███▄   ▄███
+  ███   ███  █████▄█████
+  ████████▀  ███▀███▀███
+  ███   ███  ███  ▀  ███
+  ████████▀  ███     ███
+  ▄▄▄▄▄▄▄▄▄▄▄   ▄▄▄▄▄███
+          ███  ███   ███
+  ▄██████████  ███   ███
+  ███▄▄▄▄▄███  ▀████████
+
 logoWide: |-
-  ██████╗ ███╗   ███╗ █████╗ ██████╗     ███╗   ███╗███████╗████████╗██╗  ██╗ ██████╗ ██████╗ ™
-  ██╔══██╗████╗ ████║██╔══██╗██╔══██╗    ████╗ ████║██╔════╝╚══██╔══╝██║  ██║██╔═══██╗██╔══██╗
-  ██████╔╝██╔████╔██║███████║██║  ██║    ██╔████╔██║█████╗     ██║   ███████║██║   ██║██║  ██║
-  ██╔══██╗██║╚██╔╝██║██╔══██║██║  ██║    ██║╚██╔╝██║██╔══╝     ██║   ██╔══██║██║   ██║██║  ██║
-  ██████╔╝██║ ╚═╝ ██║██║  ██║██████╔╝    ██║ ╚═╝ ██║███████╗   ██║   ██║  ██║╚██████╔╝██████╔╝
-  ╚═════╝ ╚═╝     ╚═╝╚═╝  ╚═╝╚═════╝     ╚═╝     ╚═╝╚══════╝   ╚═╝   ╚═╝  ╚═╝ ╚═════╝ ╚═════╝ 
+  ██▀▀▀█▄ ██▄ ▄██              ██   ██▄ ▄██           ██   ██                   ██
+  ██▄▄▄█▀ ██▀█▀██  ▀▀▀██▄ ▄█▀▀▀██   ██▀█▀██ ▄█▀▀▀█▄ ▀▀██▀▀ ███▀▀█▄ ▄█▀▀▀█▄ ▄█▀▀▀██
+  ██▀▀▀█▄ ██ ▀ ██ ▄█▀▀▀██ ██   ██   ██ ▀ ██ ███████   ██   ██   ██ ██   ██ ██   ██
+  ██   ██ ██   ██ ██   ██ ██   ██   ██   ██ ██   ▄▄   ██ ▄ ██   ██ ██   ██ ██   ██
+  ▀▀▀▀▀▀  ▀▀   ▀▀  ▀▀▀▀▀▀  ▀▀▀▀▀▀   ▀▀   ▀▀  ▀▀▀▀▀     ▀▀▀ ▀▀   ▀▀  ▀▀▀▀▀   ▀▀▀▀▀▀
 
 logoNarrow: |-
-  ██████╗ ███╗   ███╗ █████╗ ██████╗ ™
-  ██╔══██╗████╗ ████║██╔══██╗██╔══██╗
-  ██████╔╝██╔████╔██║███████║██║  ██║
-  ██╔══██╗██║╚██╔╝██║██╔══██║██║  ██║
-  ██████╔╝██║ ╚═╝ ██║██║  ██║██████╔╝
-  ╚═════╝ ╚═╝     ╚═╝╚═╝  ╚═╝╚═════╝  
+  ██▀▀▀█▄ ██▄ ▄██              ██
+  ██▄▄▄█▀ ██▀█▀██  ▀▀▀██▄ ▄█▀▀▀██
+  ██▀▀▀█▄ ██ ▀ ██ ▄█▀▀▀██ ██   ██
+  ██   ██ ██   ██ ██   ██ ██   ██
+  ▀▀▀▀▀▀  ▀▀   ▀▀  ▀▀▀▀▀▀  ▀▀▀▀▀▀
 
-credit: Build More, Architect Dreams · © BMad Code
+  ██▄ ▄██           ██   ██                   ██
+  ██▀█▀██ ▄█▀▀▀█▄ ▀▀██▀▀ ███▀▀█▄ ▄█▀▀▀█▄ ▄█▀▀▀██
+  ██ ▀ ██ ███████   ██   ██   ██ ██   ██ ██   ██
+  ██   ██ ██   ▄▄   ██ ▄ ██   ██ ██   ██ ██   ██
+  ▀▀   ▀▀  ▀▀▀▀▀     ▀▀▀ ▀▀   ▀▀  ▀▀▀▀▀   ▀▀▀▀▀▀
 
-title: BMad Installer
+eyebrow: "BMad Agent as Chief of Staff · Fully scale-adaptive facilitation engine"
 
 intro: |-
-  Installs BMad modules as agent skills. Free and open source.
-  Docs: https://docs.bmad-method.org
+  Expert AI agents that facilitate the best in you and your team.
+  Crafted modules for AI SDLC, strategy, creative, and building dreams.
+
+credit: "Free & open source · Docs: https://docs.bmad-method.org · © BMad Code"
+
+title: "BMad Installer V7"
 
 updateAvailable: |-
   You are using version {current} but {latest} is available.
@@ -84,7 +101,7 @@ legacyNoV7: |-
 
 existingInstallPrompt: "BMad is already installed here. What do you want to do?"
 
-existingInstallModify: "Add or change modules"
+existingInstallModify: "Add modules or coding agents"
 
 existingInstallUpdate: "Update what is installed"
 
@@ -94,14 +111,24 @@ installedSuffix: "(installed {version})"
 
 installedSuffixNoVersion: "(installed)"
 
+installedVersionTag: "v{version}"
+
+installedTagNoVersion: "installed"
+
 modulesPrompt: "Which modules do you want?"
+
+moduleRequiredTag: "[required by {by}]"
+
+moduleAutoSelected: "Auto-selected {modules} (required by {by})."
+
+moduleLockedBy: "{module} stays selected — required by {by} (untick {by} first)."
 
 deprecatedModule: "{module} is deprecated. {reason}"
 
 modulesRequired: "Also installing {modules}: a module you picked needs it."
 
 modulesKept: |-
-  Still installed: {modules}. This installer never removes anything.
+  Unticked modules stay installed.
   Ask the BMad Agent to remove a module, or run npx skills remove.
 
 agentsPrompt: "Which coding agents should get the skills?"
@@ -183,21 +210,15 @@ summaryModuleGroup: "{names} ({version})"
 
 summaryAgents: "Agents    {agents}"
 
-summaryNextSetup: |-
-  Next: open your coding agent in this project and ask the BMad Agent
-  to run bmad setup, which finishes the install. Then, if you are
-  unsure what BMad and your installed modules can do, ask the BMad
-  Agent for a tour or what to do next.
+summaryNextSetup: "Next      Start your coding agent and say 'bmad setup'"
 
-summaryNextCurrent: |-
-  Next: if you are unsure what BMad and your installed modules can do,
-  ask the BMad Agent in your coding agent for a tour or what to do next.
+summaryNextCurrent: "Next      Start your coding agent and say 'bmad help'"
 
-summaryNextOther: "Next: {next}"
+summaryNextOther: "Next      {next}"
 
 universalAgentName: "Shared .agents/skills folder"
 
-updateLater: "Update later:  npx bmad-method update"
+updateLater: "Update later:  say 'bmad update' in your agent, or npx bmad-method update"
 
 repeatInstall: |-
   Same install without prompts:
