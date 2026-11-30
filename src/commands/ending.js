@@ -1,4 +1,5 @@
 import { UNIVERSAL_AGENT } from '../agents.js'
+import { SETUP_NEXT } from '../bmad-scripts.js'
 import { message } from '../messages.js'
 import { nodeFailureHint } from '../preflight.js'
 import { Cancelled } from '../prompts.js'
@@ -51,7 +52,8 @@ export async function endRun(deps, run) {
     prompts.plain(commands.join('\n'))
   }
   prompts.plain(message(messages, 'thanks'))
-  if (run.interactive && !run.updated && run.failures.length === 0) {
+  const installSucceeded = run.failures.length === 0 && (!run.report || run.report.current || run.report.next === SETUP_NEXT)
+  if (run.interactive && !run.updated && installSucceeded) {
     try {
       if (await prompts.confirm(message(messages, 'starPrompt'), false)) {
         prompts.plain(message(messages, 'starThanks'))

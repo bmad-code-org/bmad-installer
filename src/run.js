@@ -71,11 +71,15 @@ function spawnAndWait(request) {
       }, timeoutMs)
     }
 
+    let settled = false
+
     /**
      * @param {number | null} code
      * @param {string} [error]
      */
     const settle = async (code, error) => {
+      if (settled) return
+      settled = true
       if (timer) clearTimeout(timer)
       const stdout = await capture.read()
       resolve(error === undefined

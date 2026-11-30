@@ -515,3 +515,20 @@ test('headless install and quick update never ask starPrompt', async (t) => {
   assert.equal(updated.confirmations.some((entry) => entry.message === messages.starPrompt), false)
   assert.equal(updated.said.plain.includes(messages.starThanks), false)
 })
+
+test('interactive install skips starPrompt when the final report is unsuccessful', async (t) => {
+  const dir = await tempDir(t)
+  const { prompts, said, confirmations } = fakePrompts()
+  const { cli } = fakeSkillsCli({ lists: [[], RECORDS.map(listed)] })
+  const incomplete = statusOf({ current: false, next: 'npx skills update' })
+  const { scripts } = fakeBmadScripts({ statuses: [incomplete, incomplete] })
+
+  const code = await install(
+    options({ directory: dir, tools: 'claude-code' }),
+    makeDeps({ prompts, skillsCli: cli, bmadScripts: scripts, cwd: dir }),
+  )
+
+  assert.equal(code, 1)
+  assert.equal(confirmations.some((entry) => entry.message === messages.starPrompt), false)
+  assert.equal(said.plain.includes(messages.starThanks), false)
+})
