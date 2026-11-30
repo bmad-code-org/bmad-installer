@@ -96,7 +96,7 @@ test('the picker runs after the module prompt and its answer goes to every call'
   )
 
   assert.equal(code, 0)
-  assert.deepEqual(asked, ['intro', 'confirm', 'modules', 'agents'])
+  assert.deepEqual(asked, ['intro', 'confirm', 'modules', 'agents', 'confirm'])
   assert.deepEqual(pickers[0], { initial: [] }, 'an agent with a config folder is not ticked')
   for (const request of only(requests)) assert.deepEqual(request.agents, ['codex', 'claude-code'])
   assert.ok(said.plain.some((text) => text.includes('npx bmad-method install -m method -t codex,claude-code -y')))

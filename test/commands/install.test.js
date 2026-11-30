@@ -445,3 +445,73 @@ test('interactive install with both v7 skills and a legacy manifest does not ask
   assert.ok(asked.includes('existing'))
   assert.equal(confirmations.some((entry) => entry.message === messages.legacyUpgradeConfirm), false)
 })
+
+test('interactive clean install asks starPrompt defaulting false and prints starThanks when accepted', async (t) => {
+  const dir = await tempDir(t)
+  const { prompts, said, confirmations } = fakePrompts()
+  const { cli } = fakeSkillsCli({ lists: [[], RECORDS.map(listed)] })
+  const { scripts } = fakeBmadScripts({ statuses: [statusOf(), statusOf()] })
+
+  const code = await install(
+    options({ directory: dir, tools: 'claude-code' }),
+    makeDeps({ prompts, skillsCli: cli, bmadScripts: scripts, cwd: dir }),
+  )
+
+  assert.equal(code, 0)
+  assert.ok(confirmations.some((entry) => entry.message === messages.starPrompt && entry.initial === false))
+  assert.ok(said.plain.includes(messages.starThanks))
+  assert.ok(messages.starThanks.includes('https://github.com/bmad-code-org/BMAD-METHOD'))
+  assert.ok(messages.starThanks.includes('top-right'))
+})
+
+test('interactive clean install skips starThanks when starPrompt is declined or cancelled', async (t) => {
+  const dir = await tempDir(t)
+  const declined = fakePrompts({
+    confirm: (/** @type {string} */ question) => question !== messages.starPrompt,
+  })
+  const declinedCli = fakeSkillsCli({ lists: [[], RECORDS.map(listed)] })
+  const declinedCode = await install(
+    options({ directory: dir, tools: 'claude-code' }),
+    makeDeps({ prompts: declined.prompts, skillsCli: declinedCli.cli, bmadScripts: fakeBmadScripts({ statuses: [statusOf(), statusOf()] }).scripts, cwd: dir }),
+  )
+  assert.equal(declinedCode, 0)
+  assert.ok(declined.confirmations.some((entry) => entry.message === messages.starPrompt && entry.initial === false))
+  assert.equal(declined.said.plain.includes(messages.starThanks), false)
+
+  const cancelled = fakePrompts({
+    confirm: (/** @type {string} */ question) => {
+      if (question === messages.starPrompt) throw new Cancelled()
+      return true
+    },
+  })
+  const cancelledCli = fakeSkillsCli({ lists: [[], RECORDS.map(listed)] })
+  const cancelledCode = await install(
+    options({ directory: dir, tools: 'claude-code' }),
+    makeDeps({ prompts: cancelled.prompts, skillsCli: cancelledCli.cli, bmadScripts: fakeBmadScripts({ statuses: [statusOf(), statusOf()] }).scripts, cwd: dir }),
+  )
+  assert.equal(cancelledCode, 0)
+  assert.equal(cancelled.said.plain.includes(messages.starThanks), false)
+})
+
+test('headless install and quick update never ask starPrompt', async (t) => {
+  const dir = await tempDir(t)
+  const headless = fakePrompts()
+  const headlessCli = fakeSkillsCli({ lists: [[], RECORDS.map(listed)] })
+  const headlessCode = await install(
+    options({ directory: dir, yes: true, tools: 'claude-code' }),
+    makeDeps({ prompts: headless.prompts, skillsCli: headlessCli.cli, bmadScripts: fakeBmadScripts({ statuses: [statusOf(), statusOf()] }).scripts, cwd: dir }),
+  )
+  assert.equal(headlessCode, 0)
+  assert.equal(headless.confirmations.some((entry) => entry.message === messages.starPrompt), false)
+  assert.equal(headless.said.plain.includes(messages.starThanks), false)
+
+  const updated = fakePrompts({ existing: 'update' })
+  const updatedCli = fakeSkillsCli({ lists: [[listed('bmad'), listed('bmod-method')]] })
+  const updatedCode = await install(
+    options({ directory: dir }),
+    makeDeps({ prompts: updated.prompts, skillsCli: updatedCli.cli, bmadScripts: fakeBmadScripts({ statuses: [statusOf(), statusOf()] }).scripts, cwd: dir }),
+  )
+  assert.equal(updatedCode, 0)
+  assert.equal(updated.confirmations.some((entry) => entry.message === messages.starPrompt), false)
+  assert.equal(updated.said.plain.includes(messages.starThanks), false)
+})

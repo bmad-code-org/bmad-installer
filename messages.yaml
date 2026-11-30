@@ -230,12 +230,19 @@ repeatInstall: |-
 
 thanks: |-
   Thanks for installing BMad.
-  Read the blog         https://blog.bmadcode.com
-  Star the repo         https://github.com/bmad-code-org/BMAD-METHOD
-  Join Discord          https://discord.gg/gk8jAdXWmj
-  Watch                 https://www.youtube.com/@BMadCode
-  Buy a coffee          https://buymeacoffee.com/bmad
-  Support and contact   https://bmadcode.com/#contact
+  Blog & newsletter      https://blog.bmadcode.com
+  YouTube tutorials      https://www.youtube.com/@BMadCode
+  Join Discord           https://discord.gg/gk8jAdXWmj
+  Training & consulting  https://bmadcode.com/#contact
+                         contact@bmadcode.com
+  Buy a coffee           https://buymeacoffee.com/bmad
+
+starPrompt: "BMad is 100% free & open source — help others find it with a GitHub star?"
+
+starThanks: |-
+  Thank you! It only takes 5 seconds:
+    1. Open: https://github.com/bmad-code-org/BMAD-METHOD
+    2. Click the Star button in the top-right corner.
 
 cancelled: "Cancelled. Anything already installed is still there."
 
