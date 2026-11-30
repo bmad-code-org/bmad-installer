@@ -1,6 +1,8 @@
 import { UNIVERSAL_AGENT } from '../agents.js'
+import { SETUP_NEXT } from '../bmad-scripts.js'
 import { message } from '../messages.js'
 import { nodeFailureHint } from '../preflight.js'
+import { Cancelled } from '../prompts.js'
 import { problemLines, renderMigrations, renderSummary } from '../report.js'
 import { selectMigrations, versionsByCode } from './install-plan.js'
 
@@ -13,7 +15,7 @@ import { selectMigrations, versionsByCode } from './install-plan.js'
  * wrong if anything, the summary, the commands people reuse, and the links. `before` holds the
  * module versions from before the run.
  * @param {CommandDeps} deps
- * @param {{ report: StatusReport | null, bmadSkillDir: string, before: Record<string, string>, failures: AddResult[], directory: string, agents?: string[], repeat?: string, updated?: boolean, fallbackModules?: string[] }} run
+ * @param {{ report: StatusReport | null, bmadSkillDir: string, before: Record<string, string>, failures: AddResult[], directory: string, agents?: string[], repeat?: string, updated?: boolean, fallbackModules?: string[], interactive?: boolean }} run
  */
 export async function endRun(deps, run) {
   const { bmadScripts, messages, modules, prompts } = deps
@@ -50,5 +52,15 @@ export async function endRun(deps, run) {
     prompts.plain(commands.join('\n'))
   }
   prompts.plain(message(messages, 'thanks'))
+  const installSucceeded = run.failures.length === 0 && (!run.report || run.report.current || run.report.next === SETUP_NEXT)
+  if (run.interactive && !run.updated && installSucceeded) {
+    try {
+      if (await prompts.confirm(message(messages, 'starPrompt'), false)) {
+        prompts.plain(message(messages, 'starThanks'))
+      }
+    } catch (error) {
+      if (!(error instanceof Cancelled)) throw error
+    }
+  }
   prompts.finish('')
 }

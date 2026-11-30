@@ -95,6 +95,8 @@ const keysWithValues = {
   universalAgentName: {},
   updateLater: {},
   thanks: {},
+  starPrompt: {},
+  starThanks: {},
   cancelled: {},
   droppedUninstall: {},
 }
@@ -153,18 +155,29 @@ test('the ending names setup, the update command and every link once', () => {
   assert.ok(updateLater.includes("'bmad update'"))
   assert.ok(updateLater.includes('npx bmad-method update'))
   const thanks = message(loaded, 'thanks')
+  assert.equal(thanks.includes('https://github.com/bmad-code-org/BMAD-METHOD'), false)
   for (const link of [
     'https://blog.bmadcode.com',
-    'https://github.com/bmad-code-org/BMAD-METHOD',
     'https://discord.gg/gk8jAdXWmj',
     'https://www.youtube.com/@BMadCode',
     'https://buymeacoffee.com/bmad',
     'https://bmadcode.com/#contact',
+    'contact@bmadcode.com',
   ]) {
     assert.ok(thanks.includes(link), `thanks is missing: ${link}`)
     for (const bannerKey of ['eyebrow', 'intro', 'credit']) {
       assert.equal(message(loaded, bannerKey).includes(link), false, `${bannerKey} repeats ${link}`)
     }
+  }
+  const starThanks = message(loaded, 'starThanks')
+  assert.ok(starThanks.includes('https://github.com/bmad-code-org/BMAD-METHOD'))
+  assert.ok(starThanks.includes('top-right'))
+  for (const bannerKey of ['eyebrow', 'intro', 'credit']) {
+    assert.equal(
+      message(loaded, bannerKey).includes('https://github.com/bmad-code-org/BMAD-METHOD'),
+      false,
+      `${bannerKey} repeats https://github.com/bmad-code-org/BMAD-METHOD`,
+    )
   }
 })
 
@@ -172,7 +185,7 @@ test('the prose blocks fit the clack note box without rewrapping', () => {
   const blocks = [
     'eyebrow', 'intro', 'credit', 'updateAvailable', 'nodeTooOld', 'nodeBelowSkillsFloor', 'uvMissing', 'wslWindowsNode',
     'needsTerminal', 'insideAgent', 'legacyManifest', 'legacyNoV7', 'modulesKept', 'firstInstallNotInProject', 'unknownTools', 'repeatInstall',
-    'nothingInstalled', 'nothingToUpdate', 'statusNoUv', 'cancelled', 'summaryNextSetup', 'summaryNextCurrent', 'thanks', 'droppedUninstall',
+    'nothingInstalled', 'nothingToUpdate', 'statusNoUv', 'cancelled', 'summaryNextSetup', 'summaryNextCurrent', 'thanks', 'starPrompt', 'starThanks', 'droppedUninstall',
   ]
   for (const key of blocks) {
     for (const line of message(loaded, key, keysWithValues[key]).split('\n')) {

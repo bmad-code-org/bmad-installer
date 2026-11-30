@@ -81,6 +81,6 @@ export async function install(options, deps) {
         ...installedModuleCodes({ skills, bmadSkillDir, legacyManifest: false }, modules),
         ...chosen.filter((module) => module.custom).map((module) => module.code),
       ])]
-  await endRun(deps, { report, bmadSkillDir, before: existing.versions, failures, directory, agents, repeat: repeatCommand(chosen, agents), fallbackModules })
+  await endRun(deps, { report, bmadSkillDir, before: existing.versions, failures, directory, agents, repeat: repeatCommand(chosen, agents), fallbackModules, interactive })
   return failures.length === 0 && (!report || report.current || report.next === SETUP_NEXT) ? 0 : 1
 }
