@@ -22,4 +22,26 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
-      - run: npm publish --provenance --access public --tag next
+      - name: Determine npm dist-tag and verify tag matches package.json
+        id: meta
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::Tag $TAG does not match package.json version $VERSION"
+            exit 1
+          fi
+          if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            DIST_TAG="latest"
+          elif [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+- ]]; then
+            DIST_TAG="next"
+          else
+            echo "::error::Unrecognized SemVer version: $VERSION"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "dist_tag=$DIST_TAG" >> "$GITHUB_OUTPUT"
+          echo "Publishing bmad-method@$VERSION to npm dist-tag: $DIST_TAG"
+      - name: Publish to npm
+        run: npm publish --provenance --access public --tag "${{ steps.meta.outputs.dist_tag }}"
