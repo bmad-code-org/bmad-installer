@@ -55,6 +55,12 @@ test('nodeVersionState maps versions to states', () => {
     ['22.21.1', 'ok'],
     ['23.1.0', 'ok'],
     ['v24.0.0', 'ok'],
+    ['22.20.0+build.1', 'ok'],
+    ['22foo.20bar', 'too-old'],
+    ['22foo.20bar.0', 'too-old'],
+    ['022.20.0', 'too-old'],
+    ['22.20.0-a..b', 'too-old'],
+    ['not-a-version', 'too-old'],
   ]
   for (const [version, expected] of table) {
     assert.equal(nodeVersionState(version), expected, version)

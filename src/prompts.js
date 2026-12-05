@@ -1,4 +1,7 @@
-import { stripVTControlCharacters, styleText } from 'node:util'
+import { WriteStream } from 'node:tty'
+import { Chalk } from 'chalk'
+import stringWidth from 'string-width'
+import wrapAnsi from 'wrap-ansi'
 import { MultiSelectPrompt } from '@clack/core'
 import {
   MULTISELECT_INSTRUCTIONS,
@@ -38,10 +41,8 @@ const LOGO_WHITE = /** @type {const} */ ([255, 255, 255])
 const ACCENT_PERIWINKLE = /** @type {const} */ ([147, 180, 255])
 const BOX_SLATE = /** @type {const} */ ([56, 67, 87])
 
-/** @typedef {readonly [number, number, number]} Rgb */
-/** @typedef {Parameters<typeof styleText>[0]} StyleFormat */
-/** @typedef {'none' | 'ansi' | 'truecolor'} ColorLevel */
-/** @typedef {import('node:stream').Writable & { columns?: number, hasColors?: (count?: number) => boolean }} PromptOutput */
+/** @typedef {import('chalk').ColorSupportLevel} ColorLevel */
+/** @typedef {import('node:stream').Writable & { columns?: number, getColorDepth?: (env?: NodeJS.ProcessEnv) => number, hasColors?: (count?: number) => boolean }} PromptOutput */
 /** @typedef {import('node:stream').Readable} PromptInput */
 /** @typedef {import('./agents.js').Agent} Agent */
 /** @typedef {import('./modules.js').ModuleDefinition} ModuleDefinition */
@@ -65,85 +66,61 @@ function ensure(value) {
 }
 
 /**
- * Resolves colour capability from env overrides first, then the target output stream.
+ * @param {number} depth
+ * @returns {ColorLevel}
+ */
+function depthToLevel(depth) {
+  if (depth >= 24) return 3
+  if (depth >= 8) return 2
+  if (depth >= 4) return 1
+  return 0
+}
+
+/**
+ * Resolves chalk colour capability (0 = none, 1 = 16-colour, 2 = 256-colour, 3 = truecolor)
+ * from env overrides first, then the target output stream.
  * @param {PromptOutput} [output]
  * @returns {ColorLevel}
  */
 export function colorLevel(output = process.stdout) {
-  const { FORCE_COLOR, NO_COLOR, NODE_DISABLE_COLORS, COLORTERM } = process.env
-  if (FORCE_COLOR !== undefined) {
-    if (FORCE_COLOR === '0' || FORCE_COLOR === 'false') return 'none'
-    if (FORCE_COLOR === '3') return 'truecolor'
-    return COLORTERM === 'truecolor' || COLORTERM === '24bit' ? 'truecolor' : 'ansi'
-  }
-  if ((NO_COLOR !== undefined && NO_COLOR !== '') || (NODE_DISABLE_COLORS !== undefined && NODE_DISABLE_COLORS !== '')) {
-    return 'none'
-  }
+  const { FORCE_COLOR, NO_COLOR, NODE_DISABLE_COLORS } = process.env
+  if (FORCE_COLOR !== undefined) return depthToLevel(WriteStream.prototype.getColorDepth({ FORCE_COLOR }))
+  if (NO_COLOR || NODE_DISABLE_COLORS) return 0
+  if (typeof output.getColorDepth === 'function') return depthToLevel(output.getColorDepth())
   if (typeof output.hasColors === 'function') {
-    if (output.hasColors(2 ** 24)) return 'truecolor'
-    if (output.hasColors()) return 'ansi'
-    return 'none'
+    if (output.hasColors(2 ** 24)) return 3
+    if (output.hasColors(256)) return 2
+    if (output.hasColors()) return 1
   }
-  return 'none'
+  return 0
 }
 
 /**
- * @param {StyleFormat} fmt
- * @param {string} str
  * @param {PromptOutput} [output]
  */
-function tone(fmt, str, output = process.stdout) {
-  return colorLevel(output) === 'none' ? str : styleText(fmt, str, { validateStream: false })
+export function createStyler(output = process.stdout) {
+  return new Chalk({ level: colorLevel(output) })
 }
 
 /**
- * 24-bit TrueColor styling on truecolor streams, falling back to 16-colour ANSI on older terminals
- * and plain text when colour is disabled (`NO_COLOR`, `FORCE_COLOR=0`, or non-TTY streams).
+ * Wraps text (including ANSI-styled strings and long URLs) to `maxWidth` terminal columns.
  * @param {string} str
- * @param {{ fg?: Rgb, bg?: Rgb, bold?: boolean, fallback?: StyleFormat }} codes
- * @param {PromptOutput} [output]
- */
-function paint(str, { fg, bg, bold = false, fallback }, output = process.stdout) {
-  const level = colorLevel(output)
-  if (level === 'none') return str
-  if (level === 'ansi') {
-    const fmt = fallback ?? (bold ? 'bold' : undefined)
-    return fmt ? styleText(fmt, str, { validateStream: false }) : str
-  }
-  const open = [
-    ...(bold ? ['1'] : []),
-    ...(fg ? [`38;2;${fg[0]};${fg[1]};${fg[2]}`] : []),
-    ...(bg ? [`48;2;${bg[0]};${bg[1]};${bg[2]}`] : []),
-  ]
-  const close = [
-    ...(bold ? ['22'] : []),
-    ...(fg ? ['39'] : []),
-    ...(bg ? ['49'] : []),
-  ]
-  return open.length > 0 ? `\x1b[${open.join(';')}m${str}\x1b[${close.join(';')}m` : str
-}
-
-/**
- * Word-wraps a plain line to `maxWidth` columns so narrow guide-rail fallbacks keep the rail intact.
- * @param {string} line
  * @param {number} maxWidth
- * @returns {string[]}
+ * @returns {string}
  */
-function wrapPlain(line, maxWidth) {
-  const words = line.split(' ')
-  /** @type {string[]} */
-  const out = []
-  let current = ''
-  for (const word of words) {
-    if (!current) current = word
-    else if ([...current].length + 1 + [...word].length <= maxWidth) current = `${current} ${word}`
-    else {
-      out.push(current)
-      current = word
-    }
-  }
-  if (current || out.length === 0) out.push(current)
-  return out
+export function wrapText(str, maxWidth) {
+  return wrapAnsi(str, maxWidth, { hard: true })
+}
+
+/**
+ * Pads `str` on the right with spaces to at least `width` visible terminal columns.
+ * @param {string} str
+ * @param {number} width
+ * @returns {string}
+ */
+export function padEndWidth(str, width) {
+  const missing = width - stringWidth(str)
+  return missing > 0 ? `${str}${' '.repeat(missing)}` : str
 }
 
 /**
@@ -151,22 +128,19 @@ function wrapPlain(line, maxWidth) {
  * @param {PromptOutput} [output]
  */
 export function showIntro(messages, output = process.stdout) {
+  const c = createStyler(output)
   const columns = output.columns || 80
-  if (columns >= NARROW_LOGO_COLUMNS) showLogo(messages, columns, output)
+  if (columns >= NARROW_LOGO_COLUMNS) showLogo(messages, columns, output, c)
   intro(
-    paint(` ${message(messages, 'title')} `, { fg: LOGO_WHITE, bg: TILE_COBALT, bold: true, fallback: ['bgBlue', 'whiteBright', 'bold'] }, output),
+    c.bgRgb(...TILE_COBALT).bold.rgb(...LOGO_WHITE)(` ${message(messages, 'title')} `),
     { output },
   )
   if (columns < NARROW_LOGO_COLUMNS) {
     const maxWidth = Math.max(20, columns - 3)
-    const eyebrowLines = wrapPlain(message(messages, 'eyebrow'), maxWidth)
-      .map((line) => paint(line, { fg: ACCENT_PERIWINKLE, fallback: 'cyan' }, output))
-    const introLines = message(messages, 'intro')
-      .split('\n')
-      .flatMap((line) => wrapPlain(line, maxWidth))
-    const creditLines = wrapPlain(message(messages, 'credit'), maxWidth)
-      .map((line) => tone('dim', line, output))
-    log.message([...eyebrowLines, ...introLines, ...creditLines].join('\n'), { output })
+    const eyebrow = wrapText(c.rgb(...ACCENT_PERIWINKLE)(message(messages, 'eyebrow')), maxWidth)
+    const introBody = wrapText(message(messages, 'intro'), maxWidth)
+    const credit = wrapText(c.dim(message(messages, 'credit')), maxWidth)
+    log.message([eyebrow, introBody, credit].join('\n'), { output })
   }
 }
 
@@ -174,85 +148,74 @@ export function showIntro(messages, output = process.stdout) {
  * @param {Record<string, any>} messages
  * @param {number} columns
  * @param {PromptOutput} output
+ * @param {import('chalk').ChalkInstance} c
  */
-function showLogo(messages, columns, output) {
+function showLogo(messages, columns, output, c) {
   const markLines = message(messages, 'logoMark').split('\n')
-  const markWidth = Math.max(...markLines.map((line) => [...line].length))
+  const markWidth = Math.max(...markLines.map((line) => stringWidth(line)))
   const tileWidth = markWidth + 2
   const blankTile = ' '.repeat(tileWidth)
   const tile = [
-    { plain: blankTile, styled: paint(blankTile, { bg: TILE_COBALT, fallback: 'bgBlue' }, output) },
+    c.bgRgb(...TILE_COBALT)(blankTile),
     ...markLines.map((line) => {
-      const padded = [...`${line}${' '.repeat(markWidth - [...line].length)}`]
+      const padded = [...padEndWidth(line, markWidth)]
       const leftBa = ` ${padded.slice(0, BA_SPLIT_COLUMN).join('')}`
       const rightMd = `${padded.slice(BA_SPLIT_COLUMN).join('')} `
-      return {
-        plain: `${leftBa}${rightMd}`,
-        styled:
-          paint(leftBa, { fg: LOGO_WHITE, bg: TILE_COBALT, fallback: ['bgBlue', 'whiteBright'] }, output) +
-          paint(rightMd, { fg: ACCENT_PERIWINKLE, bg: TILE_COBALT, fallback: ['bgBlue', 'cyanBright'] }, output),
-      }
+      return (
+        c.bgRgb(...TILE_COBALT).rgb(...LOGO_WHITE)(leftBa) +
+        c.bgRgb(...TILE_COBALT).rgb(...ACCENT_PERIWINKLE)(rightMd)
+      )
     }),
-    { plain: blankTile, styled: paint(blankTile, { bg: TILE_COBALT, fallback: 'bgBlue' }, output) },
+    c.bgRgb(...TILE_COBALT)(blankTile),
   ]
 
   const eyebrow = message(messages, 'eyebrow')
   const introLines = message(messages, 'intro').split('\n')
   const credit = message(messages, 'credit')
   const copyRows = [
-    { plain: eyebrow, styled: paint(eyebrow, { fg: ACCENT_PERIWINKLE, fallback: 'cyan' }, output) },
-    ...introLines.map((line) => ({ plain: line, styled: line })),
-    { plain: '', styled: '' },
-    { plain: credit, styled: tone('dim', credit, output) },
+    c.rgb(...ACCENT_PERIWINKLE)(eyebrow),
+    ...introLines,
+    '',
+    c.dim(credit),
   ]
 
   const wide = columns >= WIDE_LOGO_COLUMNS
-  /** @type {{ plain: string, styled: string }[]} */
+  /** @type {string[]} */
   let rows
   if (wide) {
     const wordmark = message(messages, 'logoWide').split('\n')
     const rightRows = [
-      ...wordmark.map((line) => ({
-        plain: line,
-        styled: paint(line, { fg: LOGO_WHITE, bold: true, fallback: ['whiteBright', 'bold'] }, output),
-      })),
-      { plain: '', styled: '' },
+      ...wordmark.map((line) => c.bold.rgb(...LOGO_WHITE)(line)),
+      '',
       ...copyRows,
     ]
     const count = Math.max(tile.length, rightRows.length)
     rows = Array.from({ length: count }, (_, i) => {
-      const left = tile[i] ?? { plain: blankTile, styled: blankTile }
-      const right = rightRows[i] ?? { plain: '', styled: '' }
-      return right.plain
-        ? { plain: `${left.plain}    ${right.plain}`, styled: `${left.styled}    ${right.styled}` }
-        : left
+      const left = tile[i] ?? blankTile
+      const right = rightRows[i] ?? ''
+      return right ? `${left}    ${right}` : left
     })
   } else {
     const narrowWordmark = message(messages, 'logoNarrow').split('\n')
     const count = Math.max(tile.length, narrowWordmark.length)
     const topRows = Array.from({ length: count }, (_, i) => {
-      const left = tile[i] ?? { plain: blankTile, styled: blankTile }
+      const left = tile[i] ?? blankTile
       const word = narrowWordmark[i] ?? ''
-      return word
-        ? {
-            plain: `${left.plain}  ${word}`,
-            styled: `${left.styled}  ${paint(word, { fg: LOGO_WHITE, bold: true, fallback: ['whiteBright', 'bold'] }, output)}`,
-          }
-        : left
+      return word ? `${left}  ${c.bold.rgb(...LOGO_WHITE)(word)}` : left
     })
-    rows = [...topRows, { plain: '', styled: '' }, ...copyRows]
+    rows = [...topRows, '', ...copyRows]
   }
 
-  let width = Math.max(...rows.map((row) => [...row.plain].length))
+  let width = Math.max(...rows.map((row) => stringWidth(row)))
   if (width % 2 !== 0) width += 1
-  const body = ['', ...rows.map((row) => row.styled + ' '.repeat(width - [...row.plain].length)), ''].join('\n')
+  const body = ['', ...rows.map((row) => padEndWidth(row, width)), ''].join('\n')
   box(body, '', {
     contentAlign: 'center',
     contentPadding: wide ? 3 : 2,
     width: 'auto',
     rounded: true,
     withGuide: false,
-    formatBorder: (border) => paint(border, { fg: BOX_SLATE, fallback: 'gray' }, output),
+    formatBorder: (border) => c.rgb(...BOX_SLATE)(border),
     output,
   })
 }
@@ -266,6 +229,7 @@ function showLogo(messages, columns, output) {
  */
 export function showNote(body, title, options) {
   const output = options?.output ?? process.stdout
+  const c = createStyler(output)
   let content = body
   if (options?.accentAfterBlank) {
     let afterBlank = false
@@ -276,9 +240,7 @@ export function showNote(body, title, options) {
           afterBlank = true
           return ''
         }
-        return afterBlank && line
-          ? paint(line, { fg: ACCENT_PERIWINKLE, bold: true, fallback: ['cyan', 'bold'] }, output)
-          : line
+        return afterBlank && line ? c.bold.rgb(...ACCENT_PERIWINKLE)(line) : line
       })
       .join('\n')
   }
@@ -489,9 +451,10 @@ export function modulePicker(messages, modules, options) {
 export async function chooseModules(messages, modules, options, io) {
   const input = io?.input ?? process.stdin
   const output = io?.output ?? process.stdout
+  const c = createStyler(output)
   const picker = modulePicker(messages, modules, options)
-  const nameWidth = Math.max(...picker.options.map((opt) => opt.label.length)) + 2
-  const maxTag = Math.max(0, ...picker.options.map((opt) => opt.tag.length))
+  const nameWidth = Math.max(...picker.options.map((opt) => stringWidth(opt.label))) + 2
+  const maxTag = Math.max(0, ...picker.options.map((opt) => stringWidth(opt.tag)))
   const tagWidth = maxTag > 0 ? maxTag + 2 : 0
   const title = message(messages, 'modulesPrompt')
 
@@ -505,53 +468,53 @@ export async function chooseModules(messages, modules, options, io) {
     output,
     render() {
       const selected = this.value ?? []
-      const header = `${tone('gray', S_BAR, output)}\n${symbol(this.state)}  ${title}\n`
+      const header = `${c.gray(S_BAR)}\n${symbol(this.state)}  ${title}\n`
       if (this.state === 'submit') {
         const picked = this.options
           .filter((opt) => selected.includes(opt.value))
-          .map((opt) => tone('dim', opt.label, output))
-          .join(tone('dim', ', ', output)) || tone('dim', message(messages, 'modulesNone'), output)
-        return `${header}${tone('gray', S_BAR, output)}  ${picked}`
+          .map((opt) => c.dim(opt.label))
+          .join(c.dim(', ')) || c.dim(message(messages, 'modulesNone'))
+        return `${header}${c.gray(S_BAR)}  ${picked}`
       }
       if (this.state === 'cancel') {
         const cancelled = this.options
           .filter((opt) => selected.includes(opt.value))
-          .map((opt) => tone(['strikethrough', 'dim'], opt.label, output))
-          .join(tone('dim', ', ', output))
+          .map((opt) => c.strikethrough.dim(opt.label))
+          .join(c.dim(', '))
         return cancelled
-          ? `${header}${tone('gray', S_BAR, output)}  ${cancelled}\n${tone('gray', S_BAR, output)}`
-          : `${header}${tone('gray', S_BAR, output)}`
+          ? `${header}${c.gray(S_BAR)}  ${cancelled}\n${c.gray(S_BAR)}`
+          : `${header}${c.gray(S_BAR)}`
       }
 
       const reqMap = requiredByNames(selected, this.options)
-      const bar = `${symbolBar(this.state) ?? tone('cyan', S_BAR, output)}  `
+      const bar = `${symbolBar(this.state) ?? c.cyan(S_BAR)}  `
       const footerLines = formatInstructionFooter(output, MULTISELECT_INSTRUCTIONS, true)
       const rows = limitOptions({
         output,
         options: this.options,
         cursor: this.cursor,
-        columnPadding: stripVTControlCharacters(bar).length,
+        columnPadding: stringWidth(bar),
         rowPadding: header.split('\n').length + footerLines.length + (notice ? 2 : 1),
         style: (opt, active) => {
-          const pointer = active ? paint(POINTER_ACTIVE, { fg: ACCENT_PERIWINKLE, fallback: 'cyan' }, output) : ' '
+          const pointer = active ? c.rgb(...ACCENT_PERIWINKLE)(POINTER_ACTIVE) : ' '
           const ticked = selected.includes(opt.value)
           const check = ticked
-            ? tone('green', S_CHECKBOX_SELECTED, output)
+            ? c.green(S_CHECKBOX_SELECTED)
             : active
-              ? tone('cyan', S_CHECKBOX_ACTIVE, output)
-              : tone('dim', S_CHECKBOX_INACTIVE, output)
-          const paddedName = opt.label.padEnd(nameWidth)
-          const name = active ? paddedName : ticked ? tone('white', paddedName, output) : tone('dim', paddedName, output)
-          const tag = tagWidth > 0 ? paint(opt.tag.padEnd(tagWidth), { fg: ACCENT_PERIWINKLE, fallback: 'cyan' }, output) : ''
-          const desc = tone('dim', opt.hint, output)
+              ? c.cyan(S_CHECKBOX_ACTIVE)
+              : c.dim(S_CHECKBOX_INACTIVE)
+          const paddedName = padEndWidth(opt.label, nameWidth)
+          const name = active ? paddedName : ticked ? c.white(paddedName) : c.dim(paddedName)
+          const tag = tagWidth > 0 ? c.rgb(...ACCENT_PERIWINKLE)(padEndWidth(opt.tag, tagWidth)) : ''
+          const desc = c.dim(opt.hint)
           const owners = reqMap.get(opt.value) ?? []
           const reqBadge = owners.length > 0
-            ? `  ${tone('yellow', message(messages, 'moduleRequiredTag', { by: owners.map(stripBrandPrefix).join(', ') }), output)}`
+            ? `  ${c.yellow(message(messages, 'moduleRequiredTag', { by: owners.map(stripBrandPrefix).join(', ') }))}`
             : ''
           return `${pointer} ${check} ${name}${tag}${desc}${reqBadge}`
         },
       })
-      const noticeLine = notice ? `\n${bar}${tone('yellow', message(messages, 'moduleNotice', { notice }), output)}` : ''
+      const noticeLine = notice ? `\n${bar}${c.yellow(message(messages, 'moduleNotice', { notice }))}` : ''
       return `${header}${bar}${rows.join(`\n${bar}`)}${noticeLine}\n${footerLines.join('\n')}\n`
     },
   })
