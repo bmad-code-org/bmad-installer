@@ -82,6 +82,10 @@ test('agentsFromBundle extracts the table past earlier home helpers, provides pl
   const extracted = await agentsFromBundle(SYNTHETIC_TABLE)
   assert.deepEqual(extracted, [{ id: 'alpha', name: 'Alpha', skillsDir: '.alpha/skills', detect: ['~/.reasonix'] }])
   await assert.rejects(() => agentsFromBundle('const agents = { missingHome: true };\n'), /agent table not found/)
+
+  // Minified single-line bundle with no trailing newline still extracts cleanly via AST
+  const minified = "const home=homedir();const agents={mini:{displayName:'Mini',skillsDir:'.mini/skills',detectInstalled:async()=>existsSync(join(home,'.mini'))}};"
+  assert.deepEqual(await agentsFromBundle(minified), [{ id: 'mini', name: 'Mini', skillsDir: '.mini/skills', detect: ['~/.mini'] }])
 })
 
 test('readAgentsBundle checks dist/cli.mjs then sorted dist/_chunks/*.mjs and skips incomplete chunks', async (t) => {

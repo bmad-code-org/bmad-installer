@@ -1,11 +1,12 @@
 import { determineAgent } from '@vercel/detect-agent'
+import semver from 'semver'
 import { message } from './messages.js'
 
 /** @typedef {import('./run.js').Runner} Runner */
 
 const UV_TIMEOUT_MS = 5000
-const NODE_MAJOR_FLOOR = 22
-const SKILLS_CLI_MINOR_FLOOR = 20
+const NODE_FLOOR = '22.0.0'
+const SKILLS_CLI_FLOOR = '22.20.0'
 const WSL_PATH_PATTERN = /^\\\\wsl(\.localhost|\$)?\\/
 const WSL_EXEC_PATHS = ['\\wsl$\\', '\\wsl.localhost\\']
 const UV_VERSION_PATTERN = /uv\s+(\d+\.\d+(?:\.\d+)?)/
@@ -19,9 +20,9 @@ export class PreflightError extends Error {
  * @returns {'ok' | 'warn' | 'too-old'}
  */
 export function nodeVersionState(version = process.versions.node) {
-  const [major, minor] = version.replace(/^v/, '').split('.').map((part) => Number.parseInt(part, 10))
-  if (!Number.isFinite(major) || major < NODE_MAJOR_FLOOR) return 'too-old'
-  if (major === NODE_MAJOR_FLOOR && (!Number.isFinite(minor) || minor < SKILLS_CLI_MINOR_FLOOR)) return 'warn'
+  const parsed = semver.parse(version)
+  if (!parsed || semver.lt(parsed, NODE_FLOOR)) return 'too-old'
+  if (semver.lt(parsed, SKILLS_CLI_FLOOR)) return 'warn'
   return 'ok'
 }
 

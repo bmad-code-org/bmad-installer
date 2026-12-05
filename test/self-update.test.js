@@ -76,3 +76,33 @@ test('newerVersion never throws when the runner rejects', async () => {
   }
   assert.equal(await newerVersion({ runner, version: '6.12.0' }), null)
 })
+
+test('newerVersion obeys SemVer 2.0.0 prerelease, build metadata, and strict syntax rules', async () => {
+  // SemVer 2.0.0 §11.4.3: numeric identifiers have lower precedence than non-numeric identifiers
+  assert.equal(
+    await newerVersion({ runner: fakeRunner({ stdout: '1.0.0-1-alpha\n' }), version: '1.0.0-10' }),
+    '1.0.0-1-alpha',
+  )
+  assert.equal(
+    await newerVersion({ runner: fakeRunner({ stdout: '1.0.0-10\n' }), version: '1.0.0-1-alpha' }),
+    null,
+  )
+
+  // Valid +build metadata is accepted and does not affect precedence (SemVer 2.0.0 §10)
+  assert.equal(
+    await newerVersion({ runner: fakeRunner({ stdout: '1.0.1+build.42\n' }), version: '1.0.0+build.1' }),
+    '1.0.1+build.42',
+  )
+  assert.equal(
+    await newerVersion({ runner: fakeRunner({ stdout: '1.0.0+build.2\n' }), version: '1.0.0+build.1' }),
+    null,
+  )
+  assert.equal(distTag('1.0.0+build.1'), 'latest')
+  assert.equal(distTag('1.0.0-alpha.1+build.1'), 'next')
+
+  // Leading zeros and empty prerelease segments are rejected
+  assert.equal(await newerVersion({ runner: fakeRunner({ stdout: '01.02.03\n' }), version: '1.0.0' }), null)
+  assert.equal(await newerVersion({ runner: fakeRunner({ stdout: '2.0.0\n' }), version: '01.02.03' }), null)
+  assert.equal(await newerVersion({ runner: fakeRunner({ stdout: '1.0.0-a..b\n' }), version: '1.0.0-a' }), null)
+  assert.equal(await newerVersion({ runner: fakeRunner({ stdout: '1.0.0\n' }), version: '1.0.0-a..b' }), null)
+})

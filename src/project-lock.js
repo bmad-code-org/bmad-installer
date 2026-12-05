@@ -53,16 +53,29 @@ export function lockedRef(entry, source) {
   return lockedGitHubRepo(entry) === repoOf(source).toLowerCase() ? entry.ref : undefined
 }
 
+const GIT_PROTOCOLS = new Set(['https:', 'http:', 'git:', 'ssh:'])
+const GITHUB_HOSTS = new Set(['github.com', 'www.github.com'])
+
 /**
  * The `owner/repo` on github.com a lock entry came from, in lower case: from a shorthand, or from
- * an https or SSH git URL. Undefined for any other host or source type.
+ * an https, http, git, or SSH git URL. Undefined for any other host or source type.
  * @param {LockEntry} entry
  * @returns {string | undefined}
  */
 function lockedGitHubRepo(entry) {
   if (!entry.sourceType || entry.sourceType === 'github') return entry.source?.toLowerCase()
   if (entry.sourceType !== 'git') return undefined
-  const url = entry.sourceUrl || entry.source || ''
-  const match = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i.exec(url)
-  return match?.[1].toLowerCase()
+  const raw = (entry.sourceUrl || entry.source || '').trim()
+  const normalized = /^[^/:@]+@[^/:@]+:/.test(raw) ? `ssh://${raw.replace(/:\/?/, '/')}` : raw
+  let parsed
+  try {
+    parsed = new URL(normalized)
+  } catch {
+    return undefined
+  }
+  if (!GIT_PROTOCOLS.has(parsed.protocol) || !GITHUB_HOSTS.has(parsed.hostname)) return undefined
+  const repo = parsed.pathname.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '')
+  const parts = repo.split('/')
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return undefined
+  return `${parts[0]}/${parts[1]}`.toLowerCase()
 }

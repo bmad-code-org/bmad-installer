@@ -5,14 +5,13 @@ import { createRequire } from 'node:module'
 import { dirname, join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
+import ts from 'typescript'
 
 /** @typedef {import('../src/agents.js').Agent} AgentEntry */
 /** @typedef {import('../src/agents.js').AgentsFile} AgentsFile */
 
 const HOME = '/__home__'
 const CWD = '/__project__'
-const TABLE_START = 'const home = homedir();'
-const AGENTS_START = 'const agents = {'
 // Eve is the CLI's own subagent host; its pickers leave it out and so does this list.
 const SKIPPED = new Set(['eve'])
 
@@ -30,17 +29,40 @@ function portable(path) {
 }
 
 /**
- * Extracts the `const home = homedir(); ... const agents = { ... };` slice from a bundled file,
- * or returns null when the file does not hold the complete table.
+ * Extracts the top-level `const home = homedir(); ... const agents = { ... };` statements from a
+ * bundled file via TypeScript AST traversal, or returns null when the file does not hold the table.
  * @param {string} bundle
  * @returns {string | null}
  */
 function findAgentSlice(bundle) {
-  const tableAt = bundle.indexOf(AGENTS_START)
-  const start = tableAt === -1 ? -1 : bundle.lastIndexOf(TABLE_START, tableAt)
-  const end = tableAt === -1 ? -1 : bundle.indexOf('\n};\n', tableAt)
-  if (start === -1 || tableAt === -1 || end === -1) return null
-  return bundle.slice(start, end + 3)
+  const sourceFile = ts.createSourceFile('bundle.mjs', bundle, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS)
+  /** @type {ts.VariableStatement | null} */
+  let homeStmt = null
+  /** @type {ts.VariableStatement | null} */
+  let agentsStmt = null
+
+  for (const stmt of sourceFile.statements) {
+    if (!ts.isVariableStatement(stmt)) continue
+    for (const decl of stmt.declarationList.declarations) {
+      if (!ts.isIdentifier(decl.name) || !decl.initializer) continue
+      if (
+        decl.name.text === 'home' &&
+        ts.isCallExpression(decl.initializer) &&
+        ts.isIdentifier(decl.initializer.expression) &&
+        decl.initializer.expression.text === 'homedir'
+      ) {
+        homeStmt = stmt
+      }
+      if (decl.name.text === 'agents' && ts.isObjectLiteralExpression(decl.initializer) && homeStmt) {
+        agentsStmt = stmt
+        break
+      }
+    }
+    if (agentsStmt) break
+  }
+
+  if (!homeStmt || !agentsStmt) return null
+  return bundle.slice(homeStmt.getStart(sourceFile), agentsStmt.getEnd())
 }
 
 /**

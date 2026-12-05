@@ -265,7 +265,8 @@ test('--modules with code#ref installs that module from the branch, even when it
 
   assert.deepEqual(only(requests).map((request) => request.source), ['bmad-code-org/BMAD-METHOD/skills/method#dev'])
   assert.equal(said.warns.some((warning) => warning.includes('Still installed')), false)
-  assert.ok(said.plain.some((text) => text.includes('-m method#dev')))
+  const quotedRef = process.platform === 'win32' ? '-m "method#dev"' : "-m 'method#dev'"
+  assert.ok(said.plain.some((text) => text.includes(quotedRef)))
 })
 
 test('picking a module that needs another installs both and says so', async (t) => {
