@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { closeSync, rmSync } from 'node:fs'
-import { open, readFile, rm } from 'node:fs/promises'
+import { open, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { execa } from 'execa'
 
 /** @typedef {{ argv: string[], cwd?: string, env?: NodeJS.ProcessEnv, timeoutMs?: number }} RunRequest */
@@ -11,6 +11,83 @@ import { execa } from 'execa'
 /** @typedef {{ fd: number, read(): Promise<string>, dispose(): Promise<void> }} Capture */
 
 const DEFAULT_FORCE_KILL_AFTER_DELAY_MS = 5000
+const DEFAULT_WINDOWS_PATHEXT = '.COM;.EXE;.BAT;.CMD'
+
+/**
+ * @param {NodeJS.ProcessEnv} env
+ * @param {string} name
+ * @returns {string | undefined}
+ */
+function envCaseInsensitive(env, name) {
+  const upper = name.toUpperCase()
+  const key = Object.keys(env).find((entry) => entry.toUpperCase() === upper)
+  return key === undefined ? undefined : env[key]
+}
+
+/**
+ * @param {string} filePath
+ * @returns {Promise<boolean>}
+ */
+async function isExistingFile(filePath) {
+  try {
+    return (await stat(filePath)).isFile()
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Resolves whether `command` exists as a runnable file using Windows `cmd.exe` lookup rules
+ * (`cwd`, then `PATH`, with `PATHEXT` extensions). Execa uses cross-spawn's parser without its
+ * Windows `ENOENT` hook, so a missing executable exits through `cmd.exe` with status 1 instead of
+ * emitting `ENOENT`; this distinguishes that case from a real executable exiting with code 1.
+ * @param {string} command
+ * @param {{ cwd?: string, env?: NodeJS.ProcessEnv }} [options]
+ * @returns {Promise<boolean>}
+ */
+export async function windowsCommandExists(command, options = {}) {
+  const clean = command.replace(/"/g, '')
+  if (!clean) return false
+
+  const env = options.env ?? process.env
+  const baseDir = options.cwd ?? process.cwd()
+  const pathValue = envCaseInsensitive(env, 'PATH') ?? envCaseInsensitive(process.env, 'PATH') ?? ''
+  const pathExtValue = envCaseInsensitive(env, 'PATHEXT') ?? envCaseInsensitive(process.env, 'PATHEXT') ?? DEFAULT_WINDOWS_PATHEXT
+  const extensions = ['', ...pathExtValue.split(';').filter(Boolean)]
+
+  const trimmed = clean.replace(/[.\s]+$/, '')
+  const variants = trimmed && trimmed !== clean ? [clean, trimmed] : [clean]
+  const hasPathPart = /[\\/]/.test(clean) || /^[A-Za-z]:/.test(clean)
+
+  const searchDirs = hasPathPart
+    ? null
+    : [
+        baseDir,
+        ...pathValue
+          .split(';')
+          .map((entry) => entry.trim().replace(/^"(.*)"$/, '$1'))
+          .filter(Boolean),
+      ]
+
+  for (const variant of variants) {
+    if (searchDirs === null) {
+      const target = resolve(baseDir, variant)
+      for (const ext of extensions) {
+        if (await isExistingFile(`${target}${ext}`)) return true
+      }
+      continue
+    }
+
+    for (const dir of searchDirs) {
+      const target = join(dir, variant)
+      for (const ext of extensions) {
+        if (await isExistingFile(`${target}${ext}`)) return true
+      }
+    }
+  }
+
+  return false
+}
 
 /** @type {Set<() => void>} */
 const activeCleanups = new Set()
@@ -114,6 +191,13 @@ async function runWithCapture(request) {
     ?? (execaResult.failed && code === null && !execaResult.isTerminated && !timedOut
       ? execaResult.shortMessage ?? 'Command failed'
       : undefined)
+
+  if (process.platform === 'win32' && code === 1 && !timedOut && error === undefined) {
+    const exists = await windowsCommandExists(command, { cwd: request.cwd, env: request.env })
+    if (!exists) {
+      return { code: null, stdout: '', stderr: '', timedOut: false, error: `spawn ${command} ENOENT` }
+    }
+  }
 
   return error === undefined
     ? { code, stdout, stderr, timedOut }

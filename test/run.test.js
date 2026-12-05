@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdir, realpath } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { createRunner } from '../src/run.js'
+import { join } from 'node:path'
+import { createRunner, windowsCommandExists } from '../src/run.js'
 
 /** @returns {Promise<string[]>} */
 async function listCaptureTempFiles() {
@@ -29,6 +30,14 @@ test('captures stdout, stderr, trailing newlines and exit code', async () => {
   assert.equal(fail.stderr, 'err')
   assert.equal(fail.timedOut, false)
   assert.equal(fail.error, undefined)
+
+  const exitOne = await run({
+    argv: [process.execPath, '-e', "process.stderr.write('boom'); process.exit(1)"],
+  })
+  assert.equal(exitOne.code, 1)
+  assert.equal(exitOne.stderr, 'boom')
+  assert.equal(exitOne.timedOut, false)
+  assert.equal(exitOne.error, undefined)
 })
 
 test('captures output far past the stdout pipe buffer when the child calls process.exit', async () => {
@@ -53,20 +62,27 @@ test('decodes multi-byte output across chunk boundaries', async () => {
 test('passes cwd and respects explicit env without leaking parent env', async () => {
   const run = createRunner()
   const dir = await realpath(tmpdir())
-  const result = await run({
-    argv: [
-      process.execPath,
-      '-e',
-      'process.stdout.write(JSON.stringify({ cwd: process.cwd(), only: process.env.BMAD_TEST_ONLY ?? null, path: process.env.PATH ?? null }))',
-    ],
-    cwd: dir,
-    env: { BMAD_TEST_ONLY: 'yes' },
-  })
-  assert.equal(result.code, 0)
-  const payload = JSON.parse(result.stdout)
-  assert.equal(payload.cwd, dir)
-  assert.equal(payload.only, 'yes')
-  assert.equal(payload.path, null)
+  const previousSentinel = process.env.BMAD_PARENT_SENTINEL
+  process.env.BMAD_PARENT_SENTINEL = 'leak-check'
+  try {
+    const result = await run({
+      argv: [
+        process.execPath,
+        '-e',
+        'process.stdout.write(JSON.stringify({ cwd: process.cwd(), only: process.env.BMAD_TEST_ONLY ?? null, sentinel: process.env.BMAD_PARENT_SENTINEL ?? null }))',
+      ],
+      cwd: dir,
+      env: { BMAD_TEST_ONLY: 'yes' },
+    })
+    assert.equal(result.code, 0)
+    const payload = JSON.parse(result.stdout)
+    assert.equal(payload.cwd, dir)
+    assert.equal(payload.only, 'yes')
+    assert.equal(payload.sentinel, null)
+  } finally {
+    if (previousSentinel === undefined) delete process.env.BMAD_PARENT_SENTINEL
+    else process.env.BMAD_PARENT_SENTINEL = previousSentinel
+  }
 })
 
 test('kills the child and reports timedOut on timeout', async () => {
@@ -111,6 +127,32 @@ test('resolves with code null and an error for a missing executable', async () =
   assert.equal(result.timedOut, false)
   assert.ok(result.error)
   assert.match(result.error, /ENOENT|bmad-installer-does-not-exist-xyz/)
+})
+
+test('windowsCommandExists resolves PATHEXT, cwd, and explicit paths while rejecting missing or directory matches', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'bmad-win-lookup-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+
+  const binDir = join(root, 'bin')
+  const workDir = join(root, 'work')
+  const subDir = join(workDir, 'sub')
+  await mkdir(binDir)
+  await mkdir(workDir)
+  await mkdir(subDir)
+  await mkdir(join(binDir, 'dir-only'))
+  await writeFile(join(binDir, 'tool.CMD'), '@echo off\r\n')
+  await writeFile(join(workDir, 'local.EXE'), '')
+  await writeFile(join(subDir, 'rel.BAT'), '@echo off\r\n')
+
+  const env = { Path: `"${binDir}"`, Pathext: '.EXE;.CMD;.BAT' }
+
+  assert.equal(await windowsCommandExists('tool', { cwd: workDir, env }), true)
+  assert.equal(await windowsCommandExists('tool.CMD', { cwd: workDir, env }), true)
+  assert.equal(await windowsCommandExists('local', { cwd: workDir, env }), true)
+  assert.equal(await windowsCommandExists('sub/rel', { cwd: workDir, env }), true)
+  assert.equal(await windowsCommandExists('dir-only', { cwd: workDir, env }), false)
+  assert.equal(await windowsCommandExists('sub/tool', { cwd: workDir, env }), false)
+  assert.equal(await windowsCommandExists('bmad-installer-does-not-exist-xyz', { cwd: workDir, env }), false)
 })
 
 test('resolves with code null and an error for invalid cwd or empty argv', async () => {
