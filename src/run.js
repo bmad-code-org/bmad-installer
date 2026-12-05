@@ -1,26 +1,69 @@
 import { randomUUID } from 'node:crypto'
+import { closeSync, rmSync } from 'node:fs'
 import { open, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import spawn from 'cross-spawn'
+import { execa } from 'execa'
 
 /** @typedef {{ argv: string[], cwd?: string, env?: NodeJS.ProcessEnv, timeoutMs?: number }} RunRequest */
 /** @typedef {{ code: number | null, stdout: string, stderr: string, timedOut: boolean, error?: string }} RunResult */
 /** @typedef {(request: RunRequest) => Promise<RunResult>} Runner */
 /** @typedef {{ fd: number, read(): Promise<string>, dispose(): Promise<void> }} Capture */
 
+const DEFAULT_FORCE_KILL_AFTER_DELAY_MS = 5000
+
+/** @type {Set<() => void>} */
+const activeCleanups = new Set()
+
+function runActiveCleanups() {
+  for (const cleanup of activeCleanups) cleanup()
+  activeCleanups.clear()
+}
+
+/** @param {() => void} cleanup */
+function registerCleanup(cleanup) {
+  if (activeCleanups.size === 0) process.on('exit', runActiveCleanups)
+  activeCleanups.add(cleanup)
+}
+
+/** @param {() => void} cleanup */
+function unregisterCleanup(cleanup) {
+  activeCleanups.delete(cleanup)
+  if (activeCleanups.size === 0) process.off('exit', runActiveCleanups)
+}
+
 /**
  * A spawned child's stdout pipe is a socket with an 8 KB buffer, and a child that ends with
- * `process.exit()` drops whatever has not drained. Writes to a regular file always land, so
- * captured stdout goes through a temp file instead.
+ * `process.exit()` drops whatever has not drained. Execa's `stdout: { file }` still pipes through
+ * Node streams, so captured stdout goes through a raw regular-file descriptor instead. The handle
+ * is closed before reading or unlinking to avoid concurrent-handle `EBUSY` errors on Windows.
  * @returns {Promise<Capture>}
  */
 async function openCapture() {
   const path = join(tmpdir(), `bmad-installer-${randomUUID()}`)
   const handle = await open(path, 'w+')
+  let closed = false
+
+  const closeHandle = async () => {
+    if (closed) return
+    closed = true
+    await handle.close().catch(() => {})
+  }
+
+  const cleanupSync = () => {
+    if (!closed) {
+      closed = true
+      try { closeSync(handle.fd) } catch {}
+    }
+    try { rmSync(path, { force: true }) } catch {}
+  }
+
+  registerCleanup(cleanupSync)
+
   return {
     fd: handle.fd,
     async read() {
+      await closeHandle()
       try {
         return await readFile(path, 'utf8')
       } catch {
@@ -28,77 +71,63 @@ async function openCapture() {
       }
     },
     async dispose() {
-      await handle.close().catch(() => {})
+      unregisterCleanup(cleanupSync)
+      await closeHandle()
       await rm(path, { force: true }).catch(() => {})
     },
   }
 }
 
 /**
- * @param {RunRequest & { capture: Capture }} request
+ * @param {RunRequest & { capture: Capture, forceKillAfterDelay: number }} request
  * @returns {Promise<RunResult>}
  */
-function spawnAndWait(request) {
-  const { capture, timeoutMs } = request
+async function runWithCapture(request) {
+  const { capture, forceKillAfterDelay } = request
   const [command, ...args] = request.argv
 
-  return new Promise((resolve) => {
-    let child
-    try {
-      child = spawn(command, args, {
-        cwd: request.cwd,
-        env: request.env,
-        stdio: ['ignore', capture.fd, 'pipe'],
-        windowsHide: true,
-      })
-    } catch (err) {
-      resolve({ code: null, stdout: '', stderr: '', timedOut: false, error: String(err) })
-      return
-    }
+  let execaResult
+  try {
+    execaResult = await execa(command, args, {
+      cwd: request.cwd,
+      env: request.env,
+      extendEnv: false,
+      stdin: 'ignore',
+      // Execa's TS types restrict numeric fds to literals 1-9, though runtime forwards any fd directly.
+      stdout: /** @type {import('execa').StdoutStderrOption} */ (/** @type {unknown} */ (capture.fd)),
+      stderr: 'pipe',
+      timeout: request.timeoutMs,
+      forceKillAfterDelay,
+      reject: false,
+      stripFinalNewline: false,
+      windowsHide: true,
+    })
+  } catch (err) {
+    return { code: null, stdout: '', stderr: '', timedOut: false, error: String(err) }
+  }
 
-    let stderr = ''
-    let timedOut = false
-    /** @type {NodeJS.Timeout | undefined} */
-    let timer
+  const stdout = await capture.read()
+  const stderr = typeof execaResult.stderr === 'string' ? execaResult.stderr : ''
+  const code = execaResult.exitCode ?? null
+  const timedOut = execaResult.timedOut
+  const error = execaResult.originalMessage
+    ?? (execaResult.failed && code === null && !execaResult.isTerminated && !timedOut
+      ? execaResult.shortMessage ?? 'Command failed'
+      : undefined)
 
-    child.stderr?.setEncoding('utf8')
-    child.stderr?.on('data', (chunk) => { stderr += chunk })
-
-    if (timeoutMs) {
-      timer = setTimeout(() => {
-        timedOut = true
-        child.kill()
-      }, timeoutMs)
-    }
-
-    let settled = false
-
-    /**
-     * @param {number | null} code
-     * @param {string} [error]
-     */
-    const settle = async (code, error) => {
-      if (settled) return
-      settled = true
-      if (timer) clearTimeout(timer)
-      const stdout = await capture.read()
-      resolve(error === undefined
-        ? { code, stdout, stderr, timedOut }
-        : { code, stdout, stderr, timedOut, error })
-    }
-
-    child.on('error', (err) => { void settle(null, String(err.message ?? err)) })
-    child.on('close', (code) => { void settle(code) })
-  })
+  return error === undefined
+    ? { code, stdout, stderr, timedOut }
+    : { code, stdout, stderr, timedOut, error }
 }
 
 /**
- * @param {{ debug?: boolean, log?: (line: string) => void }} [options]
+ * @param {{ debug?: boolean, log?: (line: string) => void, forceKillAfterDelayMs?: number }} [options]
  * @returns {Runner}
  */
 export function createRunner(options = {}) {
   const debug = options.debug ?? false
   const log = options.log ?? ((line) => process.stderr.write(`${line}\n`))
+  const forceKillAfterDelay = options.forceKillAfterDelayMs ?? DEFAULT_FORCE_KILL_AFTER_DELAY_MS
 
   /** @type {Runner} */
   return async function run(request) {
@@ -114,7 +143,7 @@ export function createRunner(options = {}) {
     }
 
     try {
-      const result = await spawnAndWait({ ...request, capture })
+      const result = await runWithCapture({ ...request, capture, forceKillAfterDelay })
       if (debug) {
         log(`exit ${result.code}`)
         if (result.stdout) log(result.stdout)
