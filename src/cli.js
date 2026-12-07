@@ -21,6 +21,7 @@ const OPTIONS = /** @type {const} */ ({
   tools: { type: 'string', short: 't' },
   yes: { type: 'boolean', short: 'y' },
   action: { type: 'string' },
+  'no-telemetry': { type: 'boolean' },
   copy: { type: 'boolean' },
   'list-tools': { type: 'boolean' },
   debug: { type: 'boolean' },
@@ -33,7 +34,7 @@ const DROPPED_FLAGS = new Set([
   'document-output-language', 'output-folder', 'channel', 'all-stable', 'all-next',
   'next', 'pin', 'shims', 'no-shims',
 ])
-const KNOWN_FLAGS = new Set([...Object.keys(OPTIONS), 'no-telemetry'])
+const KNOWN_FLAGS = new Set(Object.keys(OPTIONS))
 const COMMANDS = new Set(['install', 'update', 'status'])
 /** @type {Record<string, 'install' | 'update'>} */
 const ACTIONS = { install: 'install', update: 'update', 'quick-update': 'update' }
@@ -80,38 +81,14 @@ export function toolsText(agents) {
 }
 
 /**
- * @param {Record<string, unknown>} values
- * @param {string} name
- * @returns {string | undefined}
- */
-function textValue(values, name) {
-  const value = values[name]
-  if (value === undefined) return undefined
-  if (typeof value !== 'string') throw new UsageError(`--${name} needs a value`)
-  return value
-}
-
-/**
- * Non-strict parsing stores `--copy=true` as the string "true", so presence among the tokens,
- * not the parsed value, decides a boolean flag.
- * @param {{ name: string }[]} flags
- * @param {string} name
- * @returns {boolean}
- */
-function flagGiven(flags, name) {
-  return flags.some((flag) => flag.name === name)
-}
-
-/**
- * @param {Record<string, unknown>} values
+ * @param {string | undefined} action
  * @param {string[]} positionals
  * @returns {'install' | 'update' | 'status'}
  */
-function readCommand(values, positionals) {
+function readCommand(action, positionals) {
   const [first, ...rest] = positionals
   if (rest.length > 0) throw new UsageError(`unexpected argument ${rest[0]}`)
   if (first !== undefined && !COMMANDS.has(first)) throw new UsageError(`unknown command ${first}`)
-  const action = textValue(values, 'action')
   if (action === undefined) return /** @type {'install' | 'update' | 'status'} */ (first ?? 'install')
   const mapped = ACTIONS[action]
   if (!mapped) throw new UsageError(`unknown --action ${action}`)
@@ -120,42 +97,50 @@ function readCommand(values, positionals) {
 
 /**
  * Dropped flags are read from the tokens before anything else, so a 6.12 command line
- * explains itself instead of failing on a stray positional.
+ * explains itself instead of failing on a stray positional. Remaining flags are parsed
+ * strictly so boolean flags reject inline `=value` arguments (e.g. `--yes=false`).
  * @param {string[]} argv
  * @param {Record<string, any>} messages
  * @returns {{ kind: 'run', options: CliOptions } | { kind: 'help' } | { kind: 'version' } | { kind: 'listTools' } | { kind: 'dropped', text: string }}
  */
 export function parseCli(argv, messages) {
-  const parsed = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, strict: false, tokens: true })
-  const values = /** @type {Record<string, unknown>} */ (parsed.values)
-  const flags = (parsed.tokens ?? []).flatMap((token) => (token.kind === 'option' ? [token] : []))
+  const scanned = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, strict: false, tokens: true })
+  const flags = (scanned.tokens ?? []).flatMap((token) => (token.kind === 'option' ? [token] : []))
 
   const dropped = flags.filter((flag) => DROPPED_FLAGS.has(flag.name))
   if (dropped.length > 0) {
     return { kind: 'dropped', text: dropped.map((flag) => message(messages, `droppedFlags.${flag.name}`)).join('\n') }
   }
-  if (parsed.positionals.includes(DROPPED_COMMAND)) {
+  if (scanned.positionals.includes(DROPPED_COMMAND)) {
     return { kind: 'dropped', text: message(messages, 'droppedUninstall') }
   }
 
   const unknown = flags.find((flag) => !KNOWN_FLAGS.has(flag.name))
   if (unknown) throw new UsageError(`unknown flag ${unknown.rawName}`)
 
-  if (flagGiven(flags, 'help')) return { kind: 'help' }
-  if (flagGiven(flags, 'version')) return { kind: 'version' }
-  if (flagGiven(flags, 'list-tools')) return { kind: 'listTools' }
+  let strict
+  try {
+    strict = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, strict: true })
+  } catch (err) {
+    throw new UsageError(err instanceof Error ? err.message : String(err))
+  }
+  const { values, positionals } = strict
+
+  if (values.help) return { kind: 'help' }
+  if (values.version) return { kind: 'version' }
+  if (values['list-tools']) return { kind: 'listTools' }
 
   return {
     kind: 'run',
     options: {
-      command: readCommand(values, parsed.positionals),
-      directory: textValue(values, 'directory'),
-      modules: textValue(values, 'modules'),
-      tools: textValue(values, 'tools'),
-      yes: flagGiven(flags, 'yes'),
-      telemetry: !flagGiven(flags, 'no-telemetry'),
-      copy: flagGiven(flags, 'copy'),
-      debug: flagGiven(flags, 'debug'),
+      command: readCommand(values.action, positionals),
+      directory: values.directory,
+      modules: values.modules,
+      tools: values.tools,
+      yes: Boolean(values.yes),
+      telemetry: !values['no-telemetry'],
+      copy: Boolean(values.copy),
+      debug: Boolean(values.debug),
     },
   }
 }

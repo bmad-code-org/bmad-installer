@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PassThrough } from 'node:stream'
 import { stripVTControlCharacters } from 'node:util'
+import stringWidth from 'string-width'
 import { loadMessages } from '../src/messages.js'
 import { loadModules } from '../src/modules.js'
 import { loadAgents } from '../src/agents.js'
@@ -10,11 +11,14 @@ import {
   agentPicker,
   chooseModules,
   colorLevel,
+  createStyler,
   modulePicker,
+  padEndWidth,
   reconcileModuleSelection,
   requiredByNames,
   showIntro,
   showNote,
+  wrapText,
 } from '../src/prompts.js'
 
 /** @typedef {import('../src/modules.js').ModuleDefinition} ModuleDefinition */
@@ -242,34 +246,135 @@ function withoutColorEnv(fn) {
   }
 }
 
-test('colorLevel and showIntro adapt across none, 16-colour ANSI, and 24-bit truecolor streams', () => withoutColorEnv(() => {
+test('colorLevel and showIntro adapt across none, 16-colour, 256-colour, and 24-bit truecolor streams', () => withoutColorEnv(() => {
   const plain = /** @type {PassThrough & { columns?: number }} */ (new PassThrough())
   plain.columns = 120
   let plainRaw = ''
   plain.on('data', (c) => { plainRaw += c.toString() })
-  assert.equal(colorLevel(plain), 'none')
+  assert.equal(colorLevel(plain), 0)
   showIntro(messages, plain)
   assert.equal(plainRaw.includes('38;2;'), false)
+  assert.equal(plainRaw.includes('38;5;'), false)
 
   const ansi16 = /** @type {PassThrough & { columns?: number, hasColors?: (count?: number) => boolean }} */ (new PassThrough())
   ansi16.columns = 120
   ansi16.hasColors = (count) => !count || count <= 16
   let ansiRaw = ''
   ansi16.on('data', (c) => { ansiRaw += c.toString() })
-  assert.equal(colorLevel(ansi16), 'ansi')
+  assert.equal(colorLevel(ansi16), 1)
   showIntro(messages, ansi16)
   assert.equal(ansiRaw.includes('38;2;'), false)
-  assert.ok(ansiRaw.includes('\x1b[44m'))
+  assert.equal(ansiRaw.includes('38;5;'), false)
+  assert.match(ansiRaw, /\x1b\[\d+m/)
+
+  const ansi256 = /** @type {PassThrough & { columns?: number, hasColors?: (count?: number) => boolean }} */ (new PassThrough())
+  ansi256.columns = 120
+  ansi256.hasColors = (count) => !count || count <= 256
+  let ansi256Raw = ''
+  ansi256.on('data', (c) => { ansi256Raw += c.toString() })
+  assert.equal(colorLevel(ansi256), 2)
+  showIntro(messages, ansi256)
+  assert.equal(ansi256Raw.includes('38;2;'), false)
+  assert.ok(ansi256Raw.includes('48;5;'))
+  assert.ok(ansi256Raw.includes('38;5;'))
 
   const truecolor = /** @type {PassThrough & { columns?: number, hasColors?: (count?: number) => boolean }} */ (new PassThrough())
   truecolor.columns = 120
   truecolor.hasColors = () => true
   let tcRaw = ''
   truecolor.on('data', (c) => { tcRaw += c.toString() })
-  assert.equal(colorLevel(truecolor), 'truecolor')
+  assert.equal(colorLevel(truecolor), 3)
   showIntro(messages, truecolor)
   assert.ok(tcRaw.includes('48;2;29;55;122'))
   assert.ok(tcRaw.includes('38;2;147;180;255'))
+}))
+
+test('colorLevel honours FORCE_COLOR, NO_COLOR, and NODE_DISABLE_COLORS accurately', () => withoutColorEnv(() => {
+  const truecolor = /** @type {PassThrough & { hasColors?: () => boolean }} */ (new PassThrough())
+  truecolor.hasColors = () => true
+  const plain = new PassThrough()
+
+  // FORCE_COLOR=1 must NOT be promoted to truecolor even when COLORTERM=truecolor
+  process.env.COLORTERM = 'truecolor'
+  process.env.FORCE_COLOR = '1'
+  assert.equal(colorLevel(truecolor), 1)
+  assert.equal(colorLevel(plain), 1)
+
+  // FORCE_COLOR=2 enables 256-color mode
+  process.env.FORCE_COLOR = '2'
+  assert.equal(colorLevel(plain), 2)
+
+  // FORCE_COLOR=3 enables 24-bit truecolor
+  process.env.FORCE_COLOR = '3'
+  assert.equal(colorLevel(plain), 3)
+
+  // FORCE_COLOR=0 and FORCE_COLOR=false disable color even on a truecolor stream
+  process.env.FORCE_COLOR = '0'
+  assert.equal(colorLevel(truecolor), 0)
+  process.env.FORCE_COLOR = 'false'
+  assert.equal(colorLevel(truecolor), 0)
+
+  // NO_COLOR disables color when non-empty; empty string does not disable color
+  delete process.env.FORCE_COLOR
+  process.env.NO_COLOR = '1'
+  assert.equal(colorLevel(truecolor), 0)
+  process.env.NO_COLOR = ''
+  assert.equal(colorLevel(truecolor), 3)
+
+  // NODE_DISABLE_COLORS disables color
+  delete process.env.NO_COLOR
+  process.env.NODE_DISABLE_COLORS = '1'
+  assert.equal(colorLevel(truecolor), 0)
+}))
+
+test('chalk styling preserves outer styles across nested resets', () => withoutColorEnv(() => {
+  const truecolor = /** @type {PassThrough & { columns?: number, hasColors?: () => boolean }} */ (new PassThrough())
+  truecolor.columns = 100
+  truecolor.hasColors = () => true
+  const c = createStyler(truecolor)
+
+  // Nested dim inside bold re-opens bold after inner \x1b[22m reset
+  const nested = c.bold(`before ${c.dim('inner')} after`)
+  assert.ok(nested.includes('\x1b[22m\x1b[1m after'), `expected bold re-open after dim reset: ${JSON.stringify(nested)}`)
+
+  // showNote accent block containing a dim span re-opens bold after inner reset
+  let raw = ''
+  truecolor.on('data', (chunk) => { raw += chunk.toString() })
+  showNote(`Top\n\nRun ${c.dim('npx')} now`, 'Summary', { accentAfterBlank: true, output: truecolor })
+  assert.ok(raw.includes('\x1b[22m\x1b[1m now'), `expected bold re-open inside showNote: ${JSON.stringify(raw)}`)
+}))
+
+test('wrapText and padEndWidth handle narrow widths, long URLs, ANSI codes, and emoji/CJK/combining marks', () => withoutColorEnv(() => {
+  const longUrl = 'Visit https://docs.bmad-method.org/guides/getting-started/installation-walkthrough today'
+  const wrappedUrl = wrapText(longUrl, 24)
+  for (const line of wrappedUrl.split('\n')) {
+    assert.ok(stringWidth(line) <= 24, `URL line exceeded 24 cols (${stringWidth(line)}): ${line}`)
+  }
+
+  // Narrow terminal showIntro hard-wraps long URLs so lines stay within terminal width
+  const narrow = renderIntro(25)
+  for (const line of narrow.trimEnd().split('\n')) {
+    assert.ok(stringWidth(line) <= 25, `narrow intro exceeded 25 cols (${stringWidth(line)}): ${line}`)
+  }
+
+  // ANSI-styled text wraps without counting escape sequences toward column width
+  const truecolor = /** @type {PassThrough & { hasColors?: () => boolean }} */ (new PassThrough())
+  truecolor.hasColors = () => true
+  const c = createStyler(truecolor)
+  const styled = c.rgb(147, 180, 255)('alpha beta gamma delta epsilon')
+  const wrappedStyled = wrapText(styled, 12)
+  const styledLines = wrappedStyled.split('\n')
+  assert.ok(styledLines.length >= 3)
+  for (const line of styledLines) {
+    assert.ok(stringWidth(line) <= 12, `styled line exceeded 12 cols: ${line}`)
+    assert.ok(line.includes('\x1b[38;2;147;180;255m'), `wrapped line lost ANSI colour: ${JSON.stringify(line)}`)
+  }
+
+  // Emoji (width 2), CJK (width 2 each), and combining marks (width 1) pad to exact visual columns
+  assert.equal(stringWidth(padEndWidth('🚀 BMad', 10)), 10)
+  assert.equal(stringWidth(padEndWidth('日本語', 10)), 10)
+  assert.equal(stringWidth(padEndWidth('cafe\u0301', 10)), 10)
+  assert.equal(stringWidth(padEndWidth(c.cyan('hi'), 6)), 6)
 }))
 
 test('showNote keeps ordinary notes unstyled and highlights only the post-blank block when asked', () => withoutColorEnv(() => {

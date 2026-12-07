@@ -78,16 +78,28 @@ test('every flag is read, long and short', () => {
   assert.equal(short.yes, true)
 })
 
-test('a boolean flag written with = still counts as given', () => {
-  const equals = run(['--no-telemetry=1', '--copy=true', '--debug=true', '--yes=true'])
-  assert.equal(equals.telemetry, false)
-  assert.equal(equals.copy, true)
-  assert.equal(equals.debug, true)
-  assert.equal(equals.yes, true)
+test('boolean flags reject inline =value arguments instead of silently turning true', async () => {
+  for (const flag of [
+    '--yes=false',
+    '--yes=true',
+    '--copy=false',
+    '--copy=true',
+    '--debug=false',
+    '--debug=true',
+    '--no-telemetry=false',
+    '--no-telemetry=1',
+    '--no-telemetry=',
+    '--help=1',
+    '--version=1',
+  ]) {
+    assert.throws(() => parseCli([flag], messages), UsageError, `expected UsageError for ${flag}`)
+  }
 
-  assert.equal(run(['--no-telemetry=']).telemetry, false)
-  assert.deepEqual(parseCli(['--help=1'], messages), { kind: 'help' })
-  assert.deepEqual(parseCli(['--version=1'], messages), { kind: 'version' })
+  assert.equal(run(['--no-telemetry']).telemetry, false)
+
+  const { io, err } = fakeIo()
+  assert.equal(await main(['--yes=false'], io), 2)
+  assert.ok(err.join('').includes('--help'))
 })
 
 test('update and status are commands', () => {

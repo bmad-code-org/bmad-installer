@@ -87,13 +87,17 @@ test('a folder from --modules becomes a custom module after the listed ones, ins
   assert.equal(repeatCommand(chosen, ['claude-code']), 'npx bmad-method install -m method,acme/mods/skills/widgets -t claude-code -y')
 })
 
-test('versionMajor reads the leading major version', () => {
+test('versionMajor reads the leading major version and rejects malformed SemVer strings', () => {
   assert.equal(versionMajor('6.13.0-next'), '6')
   assert.equal(versionMajor('7.0.0'), '7')
   assert.equal(versionMajor('6'), '6')
   assert.equal(versionMajor('v6.1.0'), '6')
+  assert.equal(versionMajor('6.1.0+build.1'), '6')
   assert.equal(versionMajor(''), null)
   assert.equal(versionMajor('unknown'), null)
+  assert.equal(versionMajor('01.02.03'), null)
+  assert.equal(versionMajor('1.0.0-a..b'), null)
+  assert.equal(versionMajor('22foo.20bar'), null)
 })
 
 test('a code picked with a ref comes from that branch, is re-added even when installed, and repeats with its ref', () => {
@@ -107,7 +111,8 @@ test('a code picked with a ref comes from that branch, is re-added even when ins
   for (const entry of installed.modules) entry.absent_skills = []
   assert.deepEqual(moduleCalls(chosen, installed).map((call) => call.label), ['BMad Core Tools', 'BMad Method', 'BMad Creative'])
   assert.deepEqual(moduleCalls(chosenModules(['method'], modules), installed), [])
-  assert.equal(repeatCommand(chosen, ['claude-code']), 'npx bmad-method install -m core-tools#dev,method#dev,creative -t claude-code -y')
+  assert.equal(repeatCommand(chosen, ['claude-code'], 'linux'), "npx bmad-method install -m 'core-tools#dev,method#dev,creative' -t claude-code -y")
+  assert.equal(repeatCommand(chosen, ['claude-code'], 'win32'), 'npx bmad-method install -m "core-tools#dev,method#dev,creative" -t claude-code -y')
 })
 
 test('a picked module brings the modules it requires, unless they were picked too', () => {
@@ -119,11 +124,23 @@ test('a picked module brings the modules it requires, unless they were picked to
   assert.equal(withRef[1].source, 'bmad-code-org/BMAD-METHOD/skills/method#dev')
 })
 
-test('repeatCommand quotes a module list a shell would split', () => {
-  const chosen = chosenModules(['/work/My Modules/widgets'], modules)
-  assert.equal(repeatCommand(chosen, ['claude-code']), "npx bmad-method install -m '/work/My Modules/widgets' -t claude-code -y")
-  assert.equal(repeatCommand(chosenModules(["/work/o'brien"], modules), ['codex']), "npx bmad-method install -m '/work/o'\\''brien' -t codex -y")
-  assert.equal(repeatCommand(chosenModules(['method#feature/x', 'acme/mods'], modules), ['codex']), 'npx bmad-method install -m method#feature/x,acme/mods -t codex -y')
+test('repeatCommand quotes modules and agents safely for POSIX and Windows shells', () => {
+  const withSpaces = chosenModules(['/work/My Modules/widgets'], modules)
+  const withSingleQuote = chosenModules(["/work/o'brien"], modules)
+  const withRef = chosenModules(['method#feature/x', 'acme/mods'], modules)
+
+  // POSIX: single-quotes # (avoids zsh EXTENDED_GLOB), spaces, quotes, and special agent names
+  assert.equal(repeatCommand(withSpaces, ['claude-code'], 'darwin'), "npx bmad-method install -m '/work/My Modules/widgets' -t claude-code -y")
+  assert.equal(repeatCommand(withSingleQuote, ['codex'], 'linux'), "npx bmad-method install -m '/work/o'\\''brien' -t codex -y")
+  assert.equal(repeatCommand(withRef, ['codex'], 'linux'), "npx bmad-method install -m 'method#feature/x,acme/mods' -t codex -y")
+  assert.equal(repeatCommand(chosenModules(['method'], modules), ['claude-code', "o'agent"], 'linux'), "npx bmad-method install -m method -t 'claude-code,o'\\''agent' -y")
+
+  // Windows: double-quotes instead of emitting POSIX '\'' escapes
+  assert.equal(repeatCommand(withSpaces, ['claude-code'], 'win32'), 'npx bmad-method install -m "/work/My Modules/widgets" -t claude-code -y')
+  assert.equal(repeatCommand(withSingleQuote, ['codex'], 'win32'), 'npx bmad-method install -m "/work/o\'brien" -t codex -y')
+  assert.equal(repeatCommand(withRef, ['codex'], 'win32'), 'npx bmad-method install -m "method#feature/x,acme/mods" -t codex -y')
+  assert.equal(repeatCommand(chosenModules(['method'], modules), ['claude-code', 'my agent'], 'win32'), 'npx bmad-method install -m method -t "claude-code,my agent" -y')
+  assert.equal(repeatCommand(chosenModules(['method'], modules), ['claude-code', 'agent "1"'], 'win32'), 'npx bmad-method install -m method -t "claude-code,agent \\"1\\"" -y')
 })
 
 test('chosenModules gives a ref with a slash to the listed module', () => {

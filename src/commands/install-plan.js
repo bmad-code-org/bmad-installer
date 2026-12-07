@@ -1,3 +1,4 @@
+import semver from 'semver'
 import { customModule, isModuleSource, sourceAtRef } from '../modules.js'
 
 /** @typedef {import('../bmad-scripts.js').Migration} Migration */
@@ -77,21 +78,31 @@ export function moduleCalls(chosen, installed, heldByEveryAgent = () => true) {
  * The command that repeats this install without prompts.
  * @param {ModuleDefinition[]} chosen
  * @param {string[]} agents
+ * @param {NodeJS.Platform} [platform]
  * @returns {string}
  */
-export function repeatCommand(chosen, agents) {
+export function repeatCommand(chosen, agents, platform = process.platform) {
   const picked = chosen.filter((module) => !module.always || module.ref)
   const codes = (picked.length > 0 ? picked : chosen).map((module) => (module.ref ? `${module.code}#${module.ref}` : module.code))
-  return `npx bmad-method install -m ${shellWord(codes.join(','))} -t ${agents.join(',')} -y`
+  return `npx bmad-method install -m ${shellWord(codes.join(','), platform)} -t ${shellWord(agents.join(','), platform)} -y`
 }
 
 /**
- * Single-quotes a word for a POSIX shell when it holds anything but plain path characters.
+ * Quotes a shell argument when it contains characters that a shell could interpret or split.
+ * Uses POSIX single-quoting on Unix and double-quoting on Windows so neither `cmd.exe` nor
+ * PowerShell receives POSIX `'\''` escapes.
  * @param {string} word
+ * @param {NodeJS.Platform} [platform]
  * @returns {string}
  */
-function shellWord(word) {
-  return /^[\w@%+=:,./#~-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`
+function shellWord(word, platform = process.platform) {
+  if (platform === 'win32') {
+    if (/^[A-Za-z0-9_+=:,./\\-]+$/.test(word)) return word
+    const escaped = word.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')
+    return `"${escaped}"`
+  }
+  if (/^[A-Za-z0-9_@+=:,./-]+$/.test(word)) return word
+  return `'${word.replaceAll("'", "'\\''")}'`
 }
 
 /**
@@ -110,8 +121,14 @@ export function versionsByCode(report) {
  * @returns {string | null}
  */
 export function versionMajor(version) {
-  const match = /^v?(\d+)(?=[.\-+]|$)/.exec(version.trim())
-  return match ? match[1] : null
+  const trimmed = version.trim()
+  const parsed = semver.parse(trimmed)
+  if (parsed) return String(parsed.major)
+  if (/^v?(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?$/.test(trimmed)) {
+    const coerced = semver.coerce(trimmed)
+    return coerced ? String(coerced.major) : null
+  }
+  return null
 }
 
 /**
