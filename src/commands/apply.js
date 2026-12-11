@@ -1,5 +1,6 @@
 import { inspectInstall } from '../installed.js'
 import { message } from '../messages.js'
+import { installOpenCodeCommands } from '../opencode-commands.js'
 
 /** @typedef {import('../bmad-scripts.js').StatusReport} StatusReport */
 /** @typedef {import('../skills-cli.js').AddResult} AddResult */
@@ -29,6 +30,7 @@ export async function applyCalls(deps, run) {
     }
     const after = await inspectInstall(directory, skillsCli)
     const bmadSkillDir = after.bmadSkillDir ?? run.bmadSkillDir ?? null
+    if (bmadSkillDir && agents.includes('opencode')) await installOpenCodeCommands(directory, after.skills)
     if (!bmadSkillDir || run.hasUv === false) return { failures, bmadSkillDir, report: null, skills: after.skills }
     progress.update(message(messages, 'statusSpinner'))
     return { failures, bmadSkillDir, report: await bmadScripts.status(bmadSkillDir, directory), skills: after.skills }

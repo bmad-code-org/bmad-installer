@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { install } from '../../src/commands/install.js'
 import { uvInstallCommand } from '../../src/preflight.js'
@@ -55,6 +55,31 @@ test('--yes takes the default modules and asks nothing', async (t) => {
     assert.deepEqual(request.skills, ['*'])
     assert.deepEqual(request.agents, ['universal'])
   }
+})
+
+test('selecting OpenCode creates skill commands in .opencode/commands', async (t) => {
+  const dir = await tempDir(t)
+  const skillDir = join(dir, '.agents', 'skills', 'bmad-agent-pm')
+  await mkdir(skillDir, { recursive: true })
+  await writeFile(join(skillDir, 'SKILL.md'), '---\nname: bmad-agent-pm\ndescription: Manage product plans\n---\n')
+  const { prompts } = fakePrompts()
+  const { cli } = fakeSkillsCli({
+    lists: [[], [
+      { ...listed('bmad'), path: join(dir, '.agents', 'skills', 'bmad') },
+      { ...listed('bmad-agent-pm'), path: skillDir },
+    ]],
+  })
+
+  const code = await install(
+    options({ directory: dir, yes: true, tools: 'opencode' }),
+    makeDeps({ prompts, skillsCli: cli, bmadScripts: fakeBmadScripts({ statuses: [statusOf(), statusOf()] }).scripts, cwd: dir }),
+  )
+
+  assert.equal(code, 0)
+  assert.equal(
+    await readFile(join(dir, '.opencode', 'commands', 'bmad-agent-pm.md'), 'utf8'),
+    '---\ndescription: "Manage product plans"\n---\n\n@skills/bmad-agent-pm\n',
+  )
 })
 
 test('a skipped skill is reported and turns the run into an exit 1', async (t) => {
